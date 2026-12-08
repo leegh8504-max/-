@@ -1,0 +1,1382 @@
+<!DOCTYPE html>
+<html lang="ko">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>TeamSync - 실시간 팀 일정 공유 캘린더</title>
+  <!-- Tailwind CSS -->
+  <script src="https://cdn.tailwindcss.com"></script>
+  <!-- Supabase JS v2 CDN -->
+  <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
+  <!-- Google Fonts: Noto Sans KR & Inter -->
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=Noto+Sans+KR:wght@400;500;600;700&display=swap" rel="stylesheet">
+  <!-- Lucide Icons -->
+  <script src="https://unpkg.com/lucide@latest"></script>
+  <script>
+    tailwind.config = {
+      theme: {
+        extend: {
+          fontFamily: {
+            sans: ['"Noto Sans KR"', 'Inter', 'sans-serif'],
+          }
+        }
+      }
+    }
+  </script>
+  <style>
+    ::-webkit-scrollbar { width: 6px; height: 6px; }
+    ::-webkit-scrollbar-track { background: transparent; }
+    ::-webkit-scrollbar-thumb { background: #cbd5e1; border-radius: 9999px; }
+    ::-webkit-scrollbar-thumb:hover { background: #94a3b8; }
+    @keyframes fadeIn {
+      from { opacity: 0; transform: translateY(6px); }
+      to { opacity: 1; transform: translateY(0); }
+    }
+    .animate-fade-in { animation: fadeIn 0.2s ease-out forwards; }
+  </style>
+</head>
+<body class="bg-slate-50 text-slate-800 antialiased selection:bg-indigo-100 selection:text-indigo-700 min-h-screen flex flex-col">
+
+  <!-- 상단 내비게이션 헤더 -->
+  <header class="bg-white border-b border-slate-200 sticky top-0 z-30 shadow-xs">
+    <div class="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 h-16 flex items-center justify-between gap-2 sm:gap-4">
+      <!-- 로고 및 실시간 연결 상태 배지 -->
+      <div class="flex items-center gap-2.5 min-w-0">
+        <div class="w-9 h-9 rounded-xl bg-indigo-600 text-white flex items-center justify-center shadow-sm shrink-0">
+          <i data-lucide="calendar-days" class="w-5 h-5"></i>
+        </div>
+        <div class="min-w-0">
+          <div class="flex items-center gap-2">
+            <h1 class="text-base sm:text-lg font-bold tracking-tight text-slate-900 leading-none truncate">TeamSync</h1>
+            <button id="btnConnectionBadge" type="button" title="클라우드 동기화 설정 확인" class="inline-flex items-center gap-1.5 px-2 py-0.5 rounded-full text-[11px] font-semibold bg-amber-50 text-amber-700 border border-amber-200 transition cursor-pointer shrink-0">
+              <span id="statusDot" class="w-2 h-2 rounded-full bg-amber-500 animate-pulse"></span>
+              <span id="statusText">연결 중...</span>
+            </button>
+          </div>
+          <p class="text-xs text-slate-500 mt-0.5 hidden sm:block">전원 실시간 일정 공유 캘린더</p>
+        </div>
+      </div>
+
+      <!-- 우측 빠른 액션 버튼 -->
+      <div class="flex items-center gap-1.5 sm:gap-2.5 shrink-0">
+        <button id="btnRefreshSync" type="button" title="최신 일정 새로고침" class="p-2 text-slate-500 hover:text-indigo-600 bg-white border border-slate-200 rounded-xl hover:bg-slate-50 transition">
+          <i data-lucide="refresh-cw" class="w-4 h-4"></i>
+        </button>
+        <button id="btnManageMembers" type="button" class="inline-flex items-center gap-1.5 px-2.5 sm:px-3 py-2 text-xs sm:text-sm font-medium text-slate-700 bg-white border border-slate-300 rounded-xl hover:bg-slate-50 active:bg-slate-100 transition">
+          <i data-lucide="users" class="w-4 h-4 text-slate-500"></i>
+          <span class="hidden xs:inline sm:inline">팀원 관리</span>
+        </button>
+        <button id="btnOpenAddModal" type="button" class="inline-flex items-center gap-1.5 px-3 sm:px-3.5 py-2 text-xs sm:text-sm font-semibold text-white bg-indigo-600 rounded-xl hover:bg-indigo-700 active:bg-indigo-800 shadow-sm transition">
+          <i data-lucide="plus" class="w-4 h-4"></i>
+          <span>일정 등록</span>
+        </button>
+      </div>
+    </div>
+  </header>
+
+  <!-- DB 테이블 미생성 / 연결 안내 배너 (오류 발생 시에만 노출) -->
+  <div id="dbAlertBanner" class="hidden bg-rose-50 border-b border-rose-200 text-rose-800 px-4 py-3 text-xs sm:text-sm">
+    <div class="max-w-7xl mx-auto flex flex-col sm:flex-row sm:items-center justify-between gap-2">
+      <div class="flex items-start sm:items-center gap-2">
+        <i data-lucide="alert-triangle" class="w-4 h-4 text-rose-600 shrink-0 mt-0.5 sm:mt-0"></i>
+        <span id="dbAlertMessage">Supabase 테이블(members, schedules)을 찾을 수 없습니다. SQL Editor에서 테이블 생성 쿼리를 먼저 실행해 주세요.</span>
+      </div>
+      <button id="btnOpenSettingsFromBanner" type="button" class="text-xs font-bold underline text-rose-700 hover:text-rose-900 shrink-0 self-end sm:self-auto">
+        연결 설정 확인
+      </button>
+    </div>
+  </div>
+
+  <!-- 메인 컨테이너 -->
+  <main class="flex-1 max-w-7xl w-full mx-auto px-4 sm:px-6 lg:px-8 py-5 sm:py-6 space-y-5 sm:space-y-6">
+
+    <!-- 1. 오늘의 현황 요약 카드 섹션 -->
+    <section aria-label="오늘의 팀 현황" class="bg-white rounded-2xl border border-slate-200/80 p-4 sm:p-5 shadow-xs">
+      <div class="flex flex-col sm:flex-row sm:items-center justify-between gap-2 mb-4">
+        <div class="flex items-center gap-2">
+          <span class="inline-flex items-center justify-center w-2.5 h-2.5 rounded-full bg-emerald-500 animate-pulse"></span>
+          <h2 class="text-sm sm:text-base font-bold text-slate-800">오늘의 팀 현황</h2>
+          <span id="todayDateLabel" class="text-xs font-medium text-slate-500 bg-slate-100 px-2.5 py-0.5 rounded-full"></span>
+        </div>
+        <p class="text-xs text-slate-500">팀원이 일정을 등록·수정하면 모든 화면에 실시간 반영됩니다.</p>
+      </div>
+
+      <!-- 카테고리별 오늘 현황 요약 그리드 -->
+      <div id="todaySummaryGrid" class="grid grid-cols-2 lg:grid-cols-4 gap-3">
+        <!-- JS 동적 렌더링 -->
+      </div>
+    </section>
+
+    <!-- 2. 필터 및 달력 컨트롤 바 -->
+    <section class="bg-white rounded-2xl border border-slate-200/80 shadow-xs overflow-hidden">
+      <div class="p-4 sm:p-5 border-b border-slate-100 bg-slate-50/50 space-y-4">
+        <div class="flex flex-col lg:flex-row lg:items-center justify-between gap-4">
+          
+          <!-- 월 이동 네비게이션 -->
+          <div class="flex items-center justify-between sm:justify-start gap-3">
+            <div class="flex items-center bg-white border border-slate-200 rounded-xl p-1 shadow-2xs">
+              <button id="btnPrevMonth" type="button" aria-label="이전 달" class="p-1.5 rounded-lg text-slate-600 hover:bg-slate-100 hover:text-slate-900 transition">
+                <i data-lucide="chevron-left" class="w-5 h-5"></i>
+              </button>
+              <h2 id="currentMonthTitle" class="px-3 sm:px-4 text-base sm:text-lg font-bold text-slate-900 min-w-[130px] text-center select-none">
+                2026년 12월
+              </h2>
+              <button id="btnNextMonth" type="button" aria-label="다음 달" class="p-1.5 rounded-lg text-slate-600 hover:bg-slate-100 hover:text-slate-900 transition">
+                <i data-lucide="chevron-right" class="w-5 h-5"></i>
+              </button>
+            </div>
+            <button id="btnToday" type="button" class="px-3 py-2 text-xs sm:text-sm font-medium text-slate-700 bg-white border border-slate-200 rounded-xl hover:bg-slate-50 transition shadow-2xs">
+              오늘
+            </button>
+          </div>
+
+          <!-- 인원 필터 & 초기화 -->
+          <div class="flex flex-wrap items-center gap-2 sm:gap-3">
+            <div class="relative flex-1 sm:flex-initial min-w-[160px]">
+              <i data-lucide="user-check" class="w-4 h-4 text-slate-400 absolute left-3 top-1/2 -translate-y-1/2 pointer-events-none"></i>
+              <select id="filterMember" aria-label="팀원 필터" class="w-full pl-9 pr-8 py-2 text-xs sm:text-sm bg-white border border-slate-200 rounded-xl text-slate-700 font-medium focus:outline-none focus:ring-2 focus:ring-indigo-500/20 focus:border-indigo-500 transition appearance-none cursor-pointer">
+                <option value="ALL">전체 구성원</option>
+              </select>
+              <i data-lucide="chevron-down" class="w-4 h-4 text-slate-400 absolute right-2.5 top-1/2 -translate-y-1/2 pointer-events-none"></i>
+            </div>
+
+            <button id="btnResetFilters" type="button" class="hidden inline-flex items-center gap-1 px-2.5 py-2 text-xs font-medium text-rose-600 bg-rose-50 hover:bg-rose-100 rounded-xl transition">
+              <i data-lucide="rotate-ccw" class="w-3.5 h-3.5"></i>
+              <span>필터 초기화</span>
+            </button>
+          </div>
+        </div>
+
+        <!-- 카테고리 뱃지 필터 -->
+        <div class="flex items-center gap-2 overflow-x-auto pb-1 sm:pb-0" id="categoryFilterBar">
+          <span class="text-xs font-semibold text-slate-400 mr-1 shrink-0">유형 필터:</span>
+        </div>
+      </div>
+
+      <!-- 3. 월간 달력 그리드 -->
+      <div class="w-full">
+        <div class="grid grid-cols-7 border-b border-slate-200 bg-slate-50 text-center text-xs font-semibold py-2.5">
+          <div class="text-rose-500">일</div>
+          <div class="text-slate-600">월</div>
+          <div class="text-slate-600">화</div>
+          <div class="text-slate-600">수</div>
+          <div class="text-slate-600">목</div>
+          <div class="text-slate-600">금</div>
+          <div class="text-indigo-500">토</div>
+        </div>
+
+        <div id="calendarGrid" class="grid grid-cols-7 divide-x divide-y divide-slate-100 bg-white">
+          <!-- JS 동적 렌더링 -->
+        </div>
+      </div>
+    </section>
+
+    <!-- 모바일 전용: 선택된 날짜 상세 일정 리스트 패널 -->
+    <section id="mobileDayDetailSection" class="lg:hidden bg-white rounded-2xl border border-slate-200/80 p-4 shadow-xs">
+      <div class="flex items-center justify-between mb-3">
+        <h3 id="mobileSelectedDateTitle" class="text-sm font-bold text-slate-800">선택된 날짜 일정</h3>
+        <button id="btnMobileAddForSelected" type="button" class="text-xs font-semibold text-indigo-600 hover:text-indigo-700 inline-flex items-center gap-1">
+          <i data-lucide="plus-circle" class="w-3.5 h-3.5"></i>
+          <span>이 날짜에 추가</span>
+        </button>
+      </div>
+      <div id="mobileDayScheduleList" class="space-y-2">
+        <!-- JS 동적 렌더링 -->
+      </div>
+    </section>
+  </main>
+
+  <!-- 푸터 -->
+  <footer class="max-w-7xl w-full mx-auto px-4 sm:px-6 lg:px-8 py-5 text-center sm:flex sm:items-center sm:justify-between text-xs text-slate-400">
+    <p>Supabase 클라우드 실시간 동기화 적용됨 · 모든 구성원 공유 모드</p>
+    <div class="mt-2 sm:mt-0 flex items-center justify-center gap-4">
+      <button id="btnOpenSettingsFooter" type="button" class="hover:text-slate-600 underline underline-offset-2">연결 정보 설정</button>
+    </div>
+  </footer>
+
+  <!-- =====================================================================
+       모달 1: 날짜별 일정 상세 조회 / 등록 / 수정 모달
+  ====================================================================== -->
+  <div id="scheduleModal" class="fixed inset-0 z-50 hidden" role="dialog" aria-modal="true">
+    <div id="scheduleModalBackdrop" class="fixed inset-0 bg-slate-900/40 backdrop-blur-xs transition-opacity"></div>
+
+    <div class="fixed inset-0 z-10 overflow-y-auto p-4 sm:p-6 flex items-center justify-center">
+      <div class="bg-white w-full max-w-lg rounded-2xl shadow-xl border border-slate-200 overflow-hidden animate-fade-in">
+        <!-- 모달 헤더 -->
+        <div class="px-5 py-4 border-b border-slate-100 flex items-center justify-between bg-slate-50/70">
+          <div>
+            <span class="text-xs font-semibold text-indigo-600 uppercase tracking-wider">Team Schedule</span>
+            <h3 id="modalDateTitle" class="text-lg font-bold text-slate-900 mt-0.5">2026년 12월 8일 (화)</h3>
+          </div>
+          <button id="btnCloseScheduleModal" type="button" class="p-2 text-slate-400 hover:text-slate-600 hover:bg-slate-100 rounded-xl transition">
+            <i data-lucide="x" class="w-5 h-5"></i>
+          </button>
+        </div>
+
+        <div class="p-5 space-y-6 max-h-[82vh] overflow-y-auto">
+          <!-- 해당 날짜 등록된 일정 목록 -->
+          <div>
+            <div class="flex items-center justify-between mb-2.5">
+              <h4 class="text-xs font-bold text-slate-500 uppercase tracking-wider">등록된 일정 목록</h4>
+              <span id="modalScheduleCount" class="text-xs font-medium text-slate-500 bg-slate-100 px-2 py-0.5 rounded-full">0건</span>
+            </div>
+            <div id="modalScheduleList" class="space-y-2">
+              <!-- JS 동적 렌더링 -->
+            </div>
+          </div>
+
+          <hr class="border-slate-100" />
+
+          <!-- 일정 등록 / 수정 폼 -->
+          <form id="scheduleForm" class="space-y-4">
+            <input type="hidden" id="editingScheduleId" value="" />
+            <div class="flex items-center justify-between">
+              <h4 id="formModeTitle" class="text-sm font-bold text-slate-800 flex items-center gap-1.5">
+                <i data-lucide="calendar-plus" class="w-4 h-4 text-indigo-600"></i>
+                <span>새 일정 추가하기</span>
+              </h4>
+              <button type="button" id="btnResetEditMode" class="hidden text-xs font-semibold text-slate-500 hover:text-slate-800 underline">
+                신규 등록으로 전환
+              </button>
+            </div>
+
+            <div class="grid grid-cols-1 sm:grid-cols-2 gap-3">
+              <div>
+                <label for="inputDate" class="block text-xs font-semibold text-slate-600 mb-1">날짜</label>
+                <input type="date" id="inputDate" required class="w-full px-3 py-2 text-sm bg-slate-50 border border-slate-200 rounded-xl focus:bg-white focus:outline-none focus:ring-2 focus:ring-indigo-500/20 focus:border-indigo-500 transition" />
+              </div>
+
+              <div>
+                <label for="inputMember" class="block text-xs font-semibold text-slate-600 mb-1">구성원</label>
+                <select id="inputMember" required class="w-full px-3 py-2 text-sm bg-slate-50 border border-slate-200 rounded-xl focus:bg-white focus:outline-none focus:ring-2 focus:ring-indigo-500/20 focus:border-indigo-500 transition">
+                </select>
+              </div>
+            </div>
+
+            <div>
+              <label class="block text-xs font-semibold text-slate-600 mb-1.5">일정 유형</label>
+              <div id="inputCategoryGroup" class="grid grid-cols-2 sm:grid-cols-4 gap-2">
+              </div>
+            </div>
+
+            <div>
+              <label for="inputMemo" class="block text-xs font-semibold text-slate-600 mb-1">상세 내용 / 메모 (선택)</label>
+              <input type="text" id="inputMemo" maxlength="50" placeholder="예: 오전 반차, 대전 본사 미팅, 야간 당직 등" class="w-full px-3.5 py-2 text-sm bg-slate-50 border border-slate-200 rounded-xl focus:bg-white focus:outline-none focus:ring-2 focus:ring-indigo-500/20 focus:border-indigo-500 transition" />
+            </div>
+
+            <div class="pt-1 flex justify-end gap-2">
+              <button type="button" id="btnCancelForm" class="px-4 py-2 text-sm font-medium text-slate-600 bg-slate-100 hover:bg-slate-200 rounded-xl transition">닫기</button>
+              <button type="submit" id="btnSubmitSchedule" class="px-5 py-2 text-sm font-semibold text-white bg-indigo-600 hover:bg-indigo-700 rounded-xl shadow-xs transition inline-flex items-center gap-1.5">
+                <i data-lucide="check" class="w-4 h-4"></i>
+                <span id="btnSubmitScheduleText">일정 저장</span>
+              </button>
+            </div>
+          </form>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <!-- =====================================================================
+       모달 2: 팀원 관리 모달 (members 테이블 연동)
+  ====================================================================== -->
+  <div id="memberModal" class="fixed inset-0 z-50 hidden" role="dialog" aria-modal="true">
+    <div id="memberModalBackdrop" class="fixed inset-0 bg-slate-900/40 backdrop-blur-xs transition-opacity"></div>
+
+    <div class="fixed inset-0 z-10 overflow-y-auto p-4 flex items-center justify-center">
+      <div class="bg-white w-full max-w-md rounded-2xl shadow-xl border border-slate-200 overflow-hidden animate-fade-in">
+        <div class="px-5 py-4 border-b border-slate-100 flex items-center justify-between bg-slate-50/70">
+          <h3 class="text-base font-bold text-slate-900 flex items-center gap-2">
+            <i data-lucide="users" class="w-4 h-4 text-indigo-600"></i>
+            <span>팀 구성원 관리</span>
+          </h3>
+          <button id="btnCloseMemberModal" type="button" class="p-1.5 text-slate-400 hover:text-slate-600 hover:bg-slate-100 rounded-xl transition">
+            <i data-lucide="x" class="w-5 h-5"></i>
+          </button>
+        </div>
+
+        <div class="p-5 space-y-4">
+          <form id="addMemberForm" class="space-y-2">
+            <div class="flex gap-2">
+              <input type="text" id="inputNewMemberName" required maxlength="15" placeholder="이름 (예: 김민수)" class="flex-1 px-3 py-2 text-sm bg-slate-50 border border-slate-200 rounded-xl focus:bg-white focus:outline-none focus:ring-2 focus:ring-indigo-500/20 focus:border-indigo-500" />
+              <input type="text" id="inputNewMemberRole" maxlength="15" placeholder="직급/파트 (선택)" class="w-32 px-3 py-2 text-sm bg-slate-50 border border-slate-200 rounded-xl focus:bg-white focus:outline-none focus:ring-2 focus:ring-indigo-500/20 focus:border-indigo-500" />
+            </div>
+            <button type="submit" class="w-full py-2 text-sm font-semibold text-white bg-indigo-600 hover:bg-indigo-700 rounded-xl transition">
+              + 팀원 추가하기
+            </button>
+          </form>
+
+          <div class="space-y-2 max-h-64 overflow-y-auto pr-1" id="memberListContainer">
+            <!-- JS 동적 렌더링 -->
+          </div>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <!-- =====================================================================
+       모달 3: Supabase 연결 설정 확인 모달
+  ====================================================================== -->
+  <div id="settingsModal" class="fixed inset-0 z-50 hidden" role="dialog" aria-modal="true">
+    <div id="settingsModalBackdrop" class="fixed inset-0 bg-slate-900/40 backdrop-blur-xs transition-opacity"></div>
+
+    <div class="fixed inset-0 z-10 overflow-y-auto p-4 flex items-center justify-center">
+      <div class="bg-white w-full max-w-md rounded-2xl shadow-xl border border-slate-200 overflow-hidden animate-fade-in">
+        <div class="px-5 py-4 border-b border-slate-100 flex items-center justify-between bg-slate-50/70">
+          <h3 class="text-base font-bold text-slate-900 flex items-center gap-2">
+            <i data-lucide="cloud" class="w-4 h-4 text-indigo-600"></i>
+            <span>Supabase 실시간 공유 설정</span>
+          </h3>
+          <button id="btnCloseSettingsModal" type="button" class="p-1.5 text-slate-400 hover:text-slate-600 hover:bg-slate-100 rounded-xl transition">
+            <i data-lucide="x" class="w-5 h-5"></i>
+          </button>
+        </div>
+
+        <form id="settingsForm" class="p-5 space-y-4">
+          <p class="text-xs text-slate-500 leading-relaxed">
+            기본 프로젝트 연결 정보가 내장되어 있어 별도 입력 없이 바로 동기화됩니다. 다른 프로젝트로 변경할 때만 수정해 주세요.
+          </p>
+          <div>
+            <label for="inputSupabaseUrl" class="block text-xs font-semibold text-slate-600 mb-1">Project URL</label>
+            <input type="url" id="inputSupabaseUrl" required class="w-full px-3 py-2 text-xs bg-slate-50 border border-slate-200 rounded-xl focus:bg-white focus:outline-none focus:border-indigo-500 font-mono" />
+          </div>
+          <div>
+            <label for="inputSupabaseKey" class="block text-xs font-semibold text-slate-600 mb-1">Publishable Key</label>
+            <input type="text" id="inputSupabaseKey" required class="w-full px-3 py-2 text-xs bg-slate-50 border border-slate-200 rounded-xl focus:bg-white focus:outline-none focus:border-indigo-500 font-mono" />
+          </div>
+          <div class="flex items-center justify-between pt-2">
+            <button type="button" id="btnResetDefaultConfig" class="text-xs font-medium text-slate-500 hover:text-slate-800 underline">
+              기본값으로 복원
+            </button>
+            <div class="flex gap-2">
+              <button type="button" id="btnCancelSettings" class="px-3.5 py-2 text-xs font-medium text-slate-600 bg-slate-100 hover:bg-slate-200 rounded-xl">닫기</button>
+              <button type="submit" class="px-4 py-2 text-xs font-semibold text-white bg-indigo-600 hover:bg-indigo-700 rounded-xl">저장 및 재연결</button>
+            </div>
+          </div>
+        </form>
+      </div>
+    </div>
+  </div>
+
+  <!-- 토스트 알림 컨테이너 -->
+  <div id="toastContainer" class="fixed bottom-5 right-5 z-50 flex flex-col gap-2 pointer-events-none"></div>
+
+  <!-- =====================================================================
+       애플리케이션 로직 (Supabase 실시간 동기화 포함)
+  ====================================================================== -->
+  <script>
+    /**
+     * [기본 Supabase 연결 정보]
+     * 모든 팀원이 링크 접속 즉시 동일한 DB에 실시간 연결되도록 기본값이 내장되어 있습니다.
+     */
+    const DEFAULT_SUPABASE_URL = 'https://sqbapcppussbyenqicqw.supabase.co';
+    const DEFAULT_SUPABASE_KEY = 'sb_publishable_hYBjUENCLQGLebvXedOnvA_LOvTf5iZ';
+
+    const CONFIG_STORAGE_KEY = 'teamsync_supabase_override_v1';
+
+    /**
+     * 카테고리 메타데이터 정의
+     */
+    const CATEGORIES = {
+      leave: {
+        id: 'leave',
+        label: '연가/휴가',
+        shortLabel: '연가',
+        bgClass: 'bg-rose-50 text-rose-700 border-rose-200',
+        dotClass: 'bg-rose-500',
+        activeChipClass: 'bg-rose-600 text-white border-rose-600',
+        cardAccent: 'border-l-4 border-l-rose-500',
+        icon: 'palmtree'
+      },
+      trip: {
+        id: 'trip',
+        label: '출장/외근',
+        shortLabel: '출장',
+        bgClass: 'bg-sky-50 text-sky-700 border-sky-200',
+        dotClass: 'bg-sky-500',
+        activeChipClass: 'bg-sky-600 text-white border-sky-600',
+        cardAccent: 'border-l-4 border-l-sky-500',
+        icon: 'briefcase'
+      },
+      duty: {
+        id: 'duty',
+        label: '당직/근무',
+        shortLabel: '당직',
+        bgClass: 'bg-amber-50 text-amber-800 border-amber-200',
+        dotClass: 'bg-amber-500',
+        activeChipClass: 'bg-amber-500 text-white border-amber-500',
+        cardAccent: 'border-l-4 border-l-amber-500',
+        icon: 'shield-check'
+      },
+      special: {
+        id: 'special',
+        label: '특수/회의',
+        shortLabel: '특수',
+        bgClass: 'bg-purple-50 text-purple-700 border-purple-200',
+        dotClass: 'bg-purple-500',
+        activeChipClass: 'bg-purple-600 text-white border-purple-600',
+        cardAccent: 'border-l-4 border-l-purple-500',
+        icon: 'sparkles'
+      }
+    };
+
+    // 날짜 포맷 유틸리티
+    function formatDateStr(dateObj) {
+      const y = dateObj.getFullYear();
+      const m = String(dateObj.getMonth() + 1).padStart(2, '0');
+      const d = String(dateObj.getDate()).padStart(2, '0');
+      return `${y}-${m}-${d}`;
+    }
+
+    function formatKoreanDate(dateStr) {
+      const [y, m, d] = dateStr.split('-').map(Number);
+      const date = new Date(y, m - 1, d);
+      const days = ['일', '월', '화', '수', '목', '금', '토'];
+      return `${y}년 ${m}월 ${d}일 (${days[date.getDay()]})`;
+    }
+
+    // URL 정규화 (끝의 /rest/v1/ 또는 / 자동 제거)
+    function normalizeSupabaseUrl(rawUrl) {
+      if (!rawUrl) return DEFAULT_SUPABASE_URL;
+      return rawUrl.trim().replace(/\/rest\/v1\/?$/i, '').replace(/\/+$/, '');
+    }
+
+    const TODAY_OBJ = new Date();
+    const TODAY_STR = formatDateStr(TODAY_OBJ);
+
+    // 전역 상태
+    const state = {
+      supabaseUrl: DEFAULT_SUPABASE_URL,
+      supabaseKey: DEFAULT_SUPABASE_KEY,
+      supabase: null,
+      realtimeChannel: null,
+      pollingTimer: null,
+      isConnected: false,
+      currentYear: TODAY_OBJ.getFullYear(),
+      currentMonth: TODAY_OBJ.getMonth(),
+      selectedDate: TODAY_STR,
+      filterMember: 'ALL',
+      filterCategories: new Set(Object.keys(CATEGORIES)),
+      members: [],
+      schedules: []
+    };
+
+    /**
+     * 로컬 오버라이드 설정 로드
+     */
+    function loadConfig() {
+      try {
+        const raw = localStorage.getItem(CONFIG_STORAGE_KEY);
+        if (raw) {
+          const parsed = JSON.parse(raw);
+          if (parsed.url && parsed.key) {
+            state.supabaseUrl = normalizeSupabaseUrl(parsed.url);
+            state.supabaseKey = parsed.key.trim();
+            return;
+          }
+        }
+      } catch (e) {
+        console.warn('설정 로드 무시:', e);
+      }
+      state.supabaseUrl = DEFAULT_SUPABASE_URL;
+      state.supabaseKey = DEFAULT_SUPABASE_KEY;
+    }
+
+    /**
+     * 상단 연결 상태 배지 UI 업데이트
+     */
+    function setConnectionStatus(status, label) {
+      const badge = document.getElementById('btnConnectionBadge');
+      const dot = document.getElementById('statusDot');
+      const text = document.getElementById('statusText');
+
+      text.textContent = label;
+      badge.className = 'inline-flex items-center gap-1.5 px-2 py-0.5 rounded-full text-[11px] font-semibold border transition cursor-pointer shrink-0';
+      dot.className = 'w-2 h-2 rounded-full';
+
+      if (status === 'connected') {
+        badge.classList.add('bg-emerald-50', 'text-emerald-700', 'border-emerald-200');
+        dot.classList.add('bg-emerald-500');
+      } else if (status === 'connecting') {
+        badge.classList.add('bg-amber-50', 'text-amber-700', 'border-amber-200');
+        dot.classList.add('bg-amber-500', 'animate-pulse');
+      } else {
+        badge.classList.add('bg-rose-50', 'text-rose-700', 'border-rose-200');
+        dot.classList.add('bg-rose-500');
+      }
+    }
+
+    /**
+     * Supabase 클라이언트 초기화 및 실시간 구독 연결 (WebSocket 제한 환경 자동 폴백 포함)
+     */
+    async function initSupabase() {
+      setConnectionStatus('connecting', '연결 중...');
+      document.getElementById('dbAlertBanner').classList.add('hidden');
+
+      try {
+        if (state.pollingTimer) {
+          clearInterval(state.pollingTimer);
+          state.pollingTimer = null;
+        }
+        if (state.realtimeChannel && state.supabase) {
+          try { await state.supabase.removeChannel(state.realtimeChannel); } catch (_) {}
+          state.realtimeChannel = null;
+        }
+
+        state.supabase = window.supabase.createClient(state.supabaseUrl, state.supabaseKey);
+
+        // 초기 데이터 불러오기 (HTTPS REST API)
+        const success = await fetchAllData();
+        if (!success) return;
+
+        // 실시간 구독(Realtime WebSocket) 시도 및 차단 환경 폴백 처리
+        try {
+          state.realtimeChannel = state.supabase
+            .channel('teamsync-realtime-all')
+            .on('postgres_changes', { event: '*', schema: 'public', table: 'members' }, () => {
+              fetchMembersOnly();
+            })
+            .on('postgres_changes', { event: '*', schema: 'public', table: 'schedules' }, () => {
+              fetchSchedulesOnly();
+            })
+            .subscribe((status) => {
+              if (status === 'SUBSCRIBED') {
+                state.isConnected = true;
+                setConnectionStatus('connected', '실시간 공유 중');
+              } else if (status === 'CHANNEL_ERROR' || status === 'TIMED_OUT') {
+                startPollingFallback();
+              }
+            });
+        } catch (wsErr) {
+          // Canvas 미리보기 등 WebSocket 차단 환경에서는 주기적 HTTP 동기화로 자동 전환
+          startPollingFallback();
+        }
+
+      } catch (err) {
+        console.error('Supabase 초기화 오류:', err);
+        setConnectionStatus('error', '연결 오류');
+        showDbAlert('Supabase 연결 중 오류가 발생했습니다: ' + (err.message || '설정 확인 필요'));
+      }
+    }
+
+    /**
+     * WebSocket 제한 환경용 HTTP 자동 동기화 폴백 (5초 주기)
+     */
+    function startPollingFallback() {
+      state.isConnected = true;
+      setConnectionStatus('connected', '동기화 중 (자동갱신)');
+      if (state.pollingTimer) clearInterval(state.pollingTimer);
+      state.pollingTimer = setInterval(() => {
+        fetchMembersOnly();
+        fetchSchedulesOnly();
+      }, 5000);
+    }
+
+    function showDbAlert(msg) {
+      const banner = document.getElementById('dbAlertBanner');
+      document.getElementById('dbAlertMessage').textContent = msg;
+      banner.classList.remove('hidden');
+      lucide.createIcons();
+    }
+
+    /**
+     * DB에서 전체 팀원 및 일정 조회
+     */
+    async function fetchAllData() {
+      try {
+        const [membersRes, schedulesRes] = await Promise.all([
+          state.supabase.from('members').select('*').order('created_at', { ascending: true }),
+          state.supabase.from('schedules').select('*').order('created_at', { ascending: true })
+        ]);
+
+        if (membersRes.error) throw membersRes.error;
+        if (schedulesRes.error) throw schedulesRes.error;
+
+        state.members = membersRes.data || [];
+        state.schedules = schedulesRes.data || [];
+        state.isConnected = true;
+        setConnectionStatus('connected', '실시간 공유 중');
+        document.getElementById('dbAlertBanner').classList.add('hidden');
+
+        refreshAll();
+        return true;
+      } catch (err) {
+        console.error('데이터 조회 오류:', err);
+        state.isConnected = false;
+        setConnectionStatus('error', 'DB 확인 필요');
+
+        const errMsg = err?.message || '';
+        if (errMsg.includes('does not exist') || err?.code === '42P01' || err?.code === 'PGRST205') {
+          showDbAlert('Supabase에 members / schedules 테이블이 아직 생성되지 않았습니다. SQL Editor에서 테이블 생성 쿼리를 실행해 주세요.');
+        } else {
+          showDbAlert('데이터를 불러오지 못했습니다. (' + errMsg + ')');
+        }
+        refreshAll();
+        return false;
+      }
+    }
+
+    async function fetchMembersOnly() {
+      const { data, error } = await state.supabase.from('members').select('*').order('created_at', { ascending: true });
+      if (!error && data) {
+        state.members = data;
+        if (!document.getElementById('memberModal').classList.contains('hidden')) {
+          renderMemberList();
+        }
+        refreshAll();
+      }
+    }
+
+    async function fetchSchedulesOnly() {
+      const { data, error } = await state.supabase.from('schedules').select('*').order('created_at', { ascending: true });
+      if (!error && data) {
+        state.schedules = data;
+        if (!document.getElementById('scheduleModal').classList.contains('hidden')) {
+          renderModalScheduleList(state.selectedDate);
+        }
+        refreshAll();
+      }
+    }
+
+    /**
+     * 토스트 메시지 표시
+     */
+    function showToast(message, type = 'success') {
+      const container = document.getElementById('toastContainer');
+      const toast = document.createElement('div');
+      const bgStyle = type === 'error' ? 'bg-rose-600 text-white' : 'bg-slate-800 text-white';
+
+      toast.className = `${bgStyle} px-4 py-2.5 rounded-xl shadow-lg text-xs sm:text-sm font-medium flex items-center gap-2 animate-fade-in pointer-events-auto`;
+      toast.innerHTML = `
+        <i data-lucide="${type === 'error' ? 'alert-circle' : 'check-circle-2'}" class="w-4 h-4 shrink-0"></i>
+        <span>${escapeHtml(message)}</span>
+      `;
+      container.appendChild(toast);
+      lucide.createIcons();
+
+      setTimeout(() => {
+        toast.style.opacity = '0';
+        toast.style.transform = 'translateY(6px)';
+        toast.style.transition = 'all 0.2s ease';
+        setTimeout(() => toast.remove(), 200);
+      }, 2500);
+    }
+
+    function escapeHtml(str) {
+      if (!str) return '';
+      return String(str)
+        .replace(/&/g, '&amp;')
+        .replace(/</g, '&lt;')
+        .replace(/>/g, '&gt;')
+        .replace(/"/g, '&quot;')
+        .replace(/'/g, '&#039;');
+    }
+
+    function getMemberDisplayName(memberObj) {
+      return memberObj.role ? `${memberObj.name} ${memberObj.role}` : memberObj.name;
+    }
+
+    function getFilteredSchedules() {
+      return state.schedules.filter(item => {
+        const matchMember = state.filterMember === 'ALL' || item.member_id === state.filterMember || item.member_name === state.filterMember;
+        const matchCategory = state.filterCategories.has(item.category);
+        return matchMember && matchCategory;
+      });
+    }
+
+    /**
+     * 1. 오늘의 현황 요약 카드 렌더링
+     */
+    function renderTodaySummary() {
+      document.getElementById('todayDateLabel').textContent = formatKoreanDate(TODAY_STR);
+      const grid = document.getElementById('todaySummaryGrid');
+      const todayItems = state.schedules.filter(s => s.date === TODAY_STR);
+
+      grid.innerHTML = Object.values(CATEGORIES).map(cat => {
+        const matched = todayItems.filter(item => item.category === cat.id);
+        const namesHtml = matched.length > 0
+          ? matched.map(m => {
+              const shortName = (m.member_name || '').split(' ')[0];
+              return `
+                <span class="inline-flex items-center px-2 py-0.5 rounded-md text-xs font-medium ${cat.bgClass} border">
+                  ${escapeHtml(shortName)}
+                  ${m.memo ? `<span class="opacity-75 ml-1 font-normal">(${escapeHtml(m.memo)})</span>` : ''}
+                </span>
+              `;
+            }).join('')
+          : `<span class="text-xs text-slate-400">해당 인원 없음</span>`;
+
+        return `
+          <div class="bg-slate-50/70 rounded-xl p-3.5 border border-slate-100 ${cat.cardAccent} flex flex-col justify-between gap-2.5">
+            <div class="flex items-center justify-between">
+              <div class="flex items-center gap-1.5">
+                <i data-lucide="${cat.icon}" class="w-4 h-4 text-slate-600"></i>
+                <span class="text-xs font-bold text-slate-700">${cat.label}</span>
+              </div>
+              <span class="text-xs font-bold px-2 py-0.5 rounded-full bg-white border border-slate-200 text-slate-700">
+                ${matched.length}명
+              </span>
+            </div>
+            <div class="flex flex-wrap gap-1.5 min-h-[24px] items-center">
+              ${namesHtml}
+            </div>
+          </div>
+        `;
+      }).join('');
+    }
+
+    /**
+     * 2. 필터 컨트롤 렌더링
+     */
+    function renderFilterControls() {
+      const memberSelect = document.getElementById('filterMember');
+      const currentVal = state.filterMember;
+      memberSelect.innerHTML = `<option value="ALL">전체 구성원 (${state.members.length}명)</option>` +
+        state.members.map(m => `<option value="${escapeHtml(m.id)}">${escapeHtml(getMemberDisplayName(m))}</option>`).join('');
+
+      const exists = state.members.some(m => m.id === currentVal);
+      memberSelect.value = exists ? currentVal : 'ALL';
+      state.filterMember = memberSelect.value;
+
+      const chipBar = document.getElementById('categoryFilterBar');
+      const chipsHtml = Object.values(CATEGORIES).map(cat => {
+        const isActive = state.filterCategories.has(cat.id);
+        const btnClass = isActive
+          ? `${cat.activeChipClass} shadow-2xs`
+          : 'bg-white text-slate-500 border-slate-200 hover:bg-slate-100';
+
+        return `
+          <button type="button" data-cat-filter="${cat.id}" class="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-full text-xs font-semibold border transition shrink-0 cursor-pointer ${btnClass}">
+            <span class="w-2 h-2 rounded-full ${isActive ? 'bg-white' : cat.dotClass}"></span>
+            <span>${cat.label}</span>
+          </button>
+        `;
+      }).join('');
+
+      chipBar.innerHTML = `<span class="text-xs font-semibold text-slate-400 mr-1 shrink-0">유형 필터:</span>` + chipsHtml;
+
+      const isFiltered = state.filterMember !== 'ALL' || state.filterCategories.size !== Object.keys(CATEGORIES).length;
+      document.getElementById('btnResetFilters').classList.toggle('hidden', !isFiltered);
+    }
+
+    /**
+     * 3. 월간 달력 그리드 렌더링
+     */
+    function renderCalendar() {
+      const year = state.currentYear;
+      const month = state.currentMonth;
+      document.getElementById('currentMonthTitle').textContent = `${year}년 ${month + 1}월`;
+
+      const firstDayOfMonth = new Date(year, month, 1).getDay();
+      const daysInMonth = new Date(year, month + 1, 0).getDate();
+      const prevMonthDays = new Date(year, month, 0).getDate();
+
+      const filteredSchedules = getFilteredSchedules();
+      const scheduleMap = {};
+      filteredSchedules.forEach(item => {
+        if (!scheduleMap[item.date]) scheduleMap[item.date] = [];
+        scheduleMap[item.date].push(item);
+      });
+
+      const totalCells = Math.ceil((firstDayOfMonth + daysInMonth) / 7) * 7;
+      let cellsHtml = '';
+
+      for (let i = 0; i < totalCells; i++) {
+        let cellDateObj;
+        let isCurrentMonth = true;
+
+        if (i < firstDayOfMonth) {
+          const day = prevMonthDays - firstDayOfMonth + i + 1;
+          cellDateObj = new Date(year, month - 1, day);
+          isCurrentMonth = false;
+        } else if (i >= firstDayOfMonth + daysInMonth) {
+          const day = i - (firstDayOfMonth + daysInMonth) + 1;
+          cellDateObj = new Date(year, month + 1, day);
+          isCurrentMonth = false;
+        } else {
+          const day = i - firstDayOfMonth + 1;
+          cellDateObj = new Date(year, month, day);
+        }
+
+        const dateStr = formatDateStr(cellDateObj);
+        const dayNum = cellDateObj.getDate();
+        const dayOfWeek = cellDateObj.getDay();
+        const isToday = dateStr === TODAY_STR;
+        const isSelected = dateStr === state.selectedDate;
+        const daySchedules = scheduleMap[dateStr] || [];
+
+        let numColorClass = 'text-slate-700';
+        if (!isCurrentMonth) numColorClass = 'text-slate-300';
+        else if (dayOfWeek === 0) numColorClass = 'text-rose-500';
+        else if (dayOfWeek === 6) numColorClass = 'text-indigo-500';
+
+        const dayBadgeHtml = isToday
+          ? `<span class="inline-flex items-center justify-center w-6 h-6 rounded-full bg-indigo-600 text-white font-bold text-xs shadow-xs">${dayNum}</span>`
+          : `<span class="inline-flex items-center justify-center w-6 h-6 rounded-full font-semibold text-xs ${numColorClass}">${dayNum}</span>`;
+
+        const maxVisible = 3;
+        const visibleItems = daySchedules.slice(0, maxVisible);
+        const hiddenCount = daySchedules.length - maxVisible;
+
+        const badgesHtml = visibleItems.map(item => {
+          const cat = CATEGORIES[item.category] || CATEGORIES.special;
+          const shortName = (item.member_name || '').split(' ')[0];
+          return `
+            <div class="truncate px-1.5 py-0.5 rounded-md text-[11px] font-medium border ${cat.bgClass} flex items-center gap-1 leading-tight" title="${escapeHtml(item.member_name)} - ${cat.label}${item.memo ? ' (' + escapeHtml(item.memo) + ')' : ''}">
+              <span class="w-1.5 h-1.5 rounded-full ${cat.dotClass} shrink-0"></span>
+              <span class="font-semibold shrink-0">${escapeHtml(shortName)}</span>
+              <span class="hidden sm:inline truncate opacity-85">· ${cat.shortLabel}</span>
+            </div>
+          `;
+        }).join('');
+
+        const moreHtml = hiddenCount > 0
+          ? `<div class="text-[10px] font-semibold text-slate-500 pl-1">+${hiddenCount}건 더보기</div>`
+          : '';
+
+        const cellBgClass = !isCurrentMonth
+          ? 'bg-slate-50/60 hover:bg-slate-100/70'
+          : isSelected
+            ? 'bg-indigo-50/40 ring-2 ring-inset ring-indigo-500/40'
+            : 'bg-white hover:bg-slate-50';
+
+        cellsHtml += `
+          <div data-date="${dateStr}" class="calendar-cell min-h-[84px] sm:min-h-[115px] p-1.5 sm:p-2 transition cursor-pointer flex flex-col justify-between group ${cellBgClass}">
+            <div class="flex items-center justify-between mb-1">
+              ${dayBadgeHtml}
+              <span class="opacity-0 group-hover:opacity-100 text-slate-400 hover:text-indigo-600 transition hidden sm:inline-flex">
+                <i data-lucide="plus" class="w-3.5 h-3.5"></i>
+              </span>
+            </div>
+            <div class="space-y-1 flex-1 overflow-hidden">
+              ${badgesHtml}
+              ${moreHtml}
+            </div>
+          </div>
+        `;
+      }
+
+      document.getElementById('calendarGrid').innerHTML = cellsHtml;
+      renderMobileDayDetail();
+    }
+
+    /**
+     * 4. 모바일 하단 선택 날짜 상세 리스트
+     */
+    function renderMobileDayDetail() {
+      document.getElementById('mobileSelectedDateTitle').textContent = `${formatKoreanDate(state.selectedDate)} 일정`;
+      const listEl = document.getElementById('mobileDayScheduleList');
+      const items = getFilteredSchedules().filter(s => s.date === state.selectedDate);
+
+      if (items.length === 0) {
+        listEl.innerHTML = `
+          <div class="text-center py-6 bg-slate-50 rounded-xl border border-dashed border-slate-200 text-xs text-slate-400">
+            등록된 일정이 없습니다.
+          </div>
+        `;
+        return;
+      }
+
+      listEl.innerHTML = items.map(item => createScheduleRowHtml(item)).join('');
+    }
+
+    function createScheduleRowHtml(item) {
+      const cat = CATEGORIES[item.category] || CATEGORIES.special;
+      return `
+        <div class="flex items-center justify-between p-3 rounded-xl border border-slate-200/80 bg-white hover:border-slate-300 transition gap-2">
+          <div class="flex items-center gap-2.5 min-w-0">
+            <span class="px-2.5 py-1 rounded-lg text-xs font-bold border shrink-0 ${cat.bgClass}">
+              ${cat.shortLabel}
+            </span>
+            <div class="min-w-0">
+              <p class="text-sm font-bold text-slate-800 truncate">${escapeHtml(item.member_name)}</p>
+              <p class="text-xs text-slate-500 truncate">${item.memo ? escapeHtml(item.memo) : cat.label}</p>
+            </div>
+          </div>
+          <div class="flex items-center gap-1 shrink-0">
+            <button type="button" data-edit-schedule="${item.id}" aria-label="일정 수정" class="p-2 text-slate-400 hover:text-indigo-600 hover:bg-indigo-50 rounded-lg transition" title="수정">
+              <i data-lucide="pencil" class="w-4 h-4"></i>
+            </button>
+            <button type="button" data-delete-schedule="${item.id}" aria-label="일정 삭제" class="p-2 text-slate-400 hover:text-rose-600 hover:bg-rose-50 rounded-lg transition" title="삭제">
+              <i data-lucide="trash-2" class="w-4 h-4"></i>
+            </button>
+          </div>
+        </div>
+      `;
+    }
+
+    /**
+     * 5. 일정 모달 제어 (등록 & 수정 겸용)
+     */
+    function resetScheduleFormMode() {
+      document.getElementById('editingScheduleId').value = '';
+      document.getElementById('formModeTitle').innerHTML = `
+        <i data-lucide="calendar-plus" class="w-4 h-4 text-indigo-600"></i>
+        <span>새 일정 추가하기</span>
+      `;
+      document.getElementById('btnSubmitScheduleText').textContent = '일정 저장';
+      document.getElementById('btnResetEditMode').classList.add('hidden');
+      document.getElementById('inputMemo').value = '';
+      lucide.createIcons();
+    }
+
+    function populateMemberAndCategoryInputs(selectedMemberId = null, selectedCategory = 'leave') {
+      const memberSelect = document.getElementById('inputMember');
+      if (state.members.length === 0) {
+        memberSelect.innerHTML = `<option value="">먼저 [팀원 관리]에서 팀원을 추가하세요</option>`;
+      } else {
+        memberSelect.innerHTML = state.members.map(m =>
+          `<option value="${escapeHtml(m.id)}">${escapeHtml(getMemberDisplayName(m))}</option>`
+        ).join('');
+        if (selectedMemberId && state.members.some(m => m.id === selectedMemberId)) {
+          memberSelect.value = selectedMemberId;
+        } else if (state.filterMember !== 'ALL' && state.members.some(m => m.id === state.filterMember)) {
+          memberSelect.value = state.filterMember;
+        }
+      }
+
+      const catGroup = document.getElementById('inputCategoryGroup');
+      catGroup.innerHTML = Object.values(CATEGORIES).map(cat => `
+        <label class="cursor-pointer">
+          <input type="radio" name="category" value="${cat.id}" class="peer sr-only" ${cat.id === selectedCategory ? 'checked' : ''} />
+          <div class="px-2.5 py-2 rounded-xl border border-slate-200 text-center text-xs font-semibold text-slate-600 peer-checked:border-indigo-600 peer-checked:bg-indigo-50 peer-checked:text-indigo-700 hover:bg-slate-50 transition flex items-center justify-center gap-1.5">
+            <span class="w-2 h-2 rounded-full ${cat.dotClass}"></span>
+            <span>${cat.shortLabel}</span>
+          </div>
+        </label>
+      `).join('');
+    }
+
+    function openScheduleModal(dateStr) {
+      state.selectedDate = dateStr;
+      renderCalendar();
+
+      document.getElementById('modalDateTitle').textContent = formatKoreanDate(dateStr);
+      document.getElementById('inputDate').value = dateStr;
+      resetScheduleFormMode();
+      populateMemberAndCategoryInputs();
+      renderModalScheduleList(dateStr);
+
+      document.getElementById('scheduleModal').classList.remove('hidden');
+      lucide.createIcons();
+    }
+
+    function startEditSchedule(scheduleId) {
+      const item = state.schedules.find(s => s.id === scheduleId);
+      if (!item) return;
+
+      if (document.getElementById('scheduleModal').classList.contains('hidden')) {
+        openScheduleModal(item.date);
+      }
+
+      document.getElementById('editingScheduleId').value = item.id;
+      document.getElementById('inputDate').value = item.date;
+      document.getElementById('inputMemo').value = item.memo || '';
+      populateMemberAndCategoryInputs(item.member_id, item.category);
+
+      document.getElementById('formModeTitle').innerHTML = `
+        <i data-lucide="pencil" class="w-4 h-4 text-amber-600"></i>
+        <span class="text-amber-700">일정 수정 중 (${escapeHtml(item.member_name)})</span>
+      `;
+      document.getElementById('btnSubmitScheduleText').textContent = '수정 완료';
+      document.getElementById('btnResetEditMode').classList.remove('hidden');
+      lucide.createIcons();
+    }
+
+    function renderModalScheduleList(dateStr) {
+      const items = state.schedules.filter(s => s.date === dateStr);
+      document.getElementById('modalScheduleCount').textContent = `${items.length}건`;
+      const listEl = document.getElementById('modalScheduleList');
+
+      if (items.length === 0) {
+        listEl.innerHTML = `
+          <div class="text-center py-5 bg-slate-50 rounded-xl border border-dashed border-slate-200 text-xs text-slate-400">
+            이 날짜에 등록된 팀 일정이 없습니다. 아래에서 추가해 보세요!
+          </div>
+        `;
+      } else {
+        listEl.innerHTML = items.map(item => createScheduleRowHtml(item)).join('');
+      }
+      lucide.createIcons();
+    }
+
+    function closeScheduleModal() {
+      document.getElementById('scheduleModal').classList.add('hidden');
+    }
+
+    /**
+     * 6. 팀원 관리 모달 제어
+     */
+    function openMemberModal() {
+      renderMemberList();
+      document.getElementById('memberModal').classList.remove('hidden');
+      lucide.createIcons();
+    }
+
+    function closeMemberModal() {
+      document.getElementById('memberModal').classList.add('hidden');
+    }
+
+    function renderMemberList() {
+      const container = document.getElementById('memberListContainer');
+      if (state.members.length === 0) {
+        container.innerHTML = `
+          <div class="text-center py-6 bg-slate-50 rounded-xl border border-dashed border-slate-200 text-xs text-slate-400">
+            아직 등록된 팀원이 없습니다.<br/>위 입력칸에서 팀원을 먼저 추가해 주세요!
+          </div>
+        `;
+        return;
+      }
+
+      container.innerHTML = state.members.map(member => {
+        const displayName = getMemberDisplayName(member);
+        const count = state.schedules.filter(s => s.member_id === member.id).length;
+        return `
+          <div class="flex items-center justify-between px-3.5 py-2.5 bg-slate-50 rounded-xl border border-slate-200/70">
+            <div class="flex items-center gap-2.5 min-w-0">
+              <div class="w-7 h-7 rounded-full bg-indigo-100 text-indigo-700 font-bold text-xs flex items-center justify-center shrink-0">
+                ${escapeHtml(member.name.charAt(0))}
+              </div>
+              <div class="truncate">
+                <span class="text-sm font-semibold text-slate-800">${escapeHtml(displayName)}</span>
+                <span class="text-[11px] text-slate-400 ml-1.5">일정 ${count}건</span>
+              </div>
+            </div>
+            <button type="button" data-remove-member="${escapeHtml(member.id)}" class="p-1.5 text-slate-400 hover:text-rose-600 hover:bg-rose-50 rounded-lg transition shrink-0" title="구성원 삭제">
+              <i data-lucide="user-minus" class="w-4 h-4"></i>
+            </button>
+          </div>
+        `;
+      }).join('');
+      lucide.createIcons();
+    }
+
+    /**
+     * 7. 설정 모달 제어
+     */
+    function openSettingsModal() {
+      document.getElementById('inputSupabaseUrl').value = state.supabaseUrl;
+      document.getElementById('inputSupabaseKey').value = state.supabaseKey;
+      document.getElementById('settingsModal').classList.remove('hidden');
+      lucide.createIcons();
+    }
+
+    function closeSettingsModal() {
+      document.getElementById('settingsModal').classList.add('hidden');
+    }
+
+    function refreshAll() {
+      renderTodaySummary();
+      renderFilterControls();
+      renderCalendar();
+      lucide.createIcons();
+    }
+
+    /**
+     * 이벤트 리스너 바인딩
+     */
+    function initEventListeners() {
+      // 월 이동
+      document.getElementById('btnPrevMonth').addEventListener('click', () => {
+        state.currentMonth--;
+        if (state.currentMonth < 0) {
+          state.currentMonth = 11;
+          state.currentYear--;
+        }
+        refreshAll();
+      });
+
+      document.getElementById('btnNextMonth').addEventListener('click', () => {
+        state.currentMonth++;
+        if (state.currentMonth > 11) {
+          state.currentMonth = 0;
+          state.currentYear++;
+        }
+        refreshAll();
+      });
+
+      document.getElementById('btnToday').addEventListener('click', () => {
+        state.currentYear = TODAY_OBJ.getFullYear();
+        state.currentMonth = TODAY_OBJ.getMonth();
+        state.selectedDate = TODAY_STR;
+        refreshAll();
+      });
+
+      // 수동 새로고침 버튼
+      document.getElementById('btnRefreshSync').addEventListener('click', async () => {
+        showToast('최신 일정을 동기화하고 있습니다...');
+        await fetchAllData();
+      });
+
+      // 구성원 필터
+      document.getElementById('filterMember').addEventListener('change', (e) => {
+        state.filterMember = e.target.value;
+        refreshAll();
+      });
+
+      // 카테고리 필터 칩
+      document.getElementById('categoryFilterBar').addEventListener('click', (e) => {
+        const btn = e.target.closest('[data-cat-filter]');
+        if (!btn) return;
+        const catId = btn.getAttribute('data-cat-filter');
+
+        if (state.filterCategories.has(catId)) {
+          if (state.filterCategories.size === 1) {
+            state.filterCategories = new Set(Object.keys(CATEGORIES));
+          } else {
+            state.filterCategories.delete(catId);
+          }
+        } else {
+          state.filterCategories.add(catId);
+        }
+        refreshAll();
+      });
+
+      // 필터 초기화
+      document.getElementById('btnResetFilters').addEventListener('click', () => {
+        state.filterMember = 'ALL';
+        state.filterCategories = new Set(Object.keys(CATEGORIES));
+        refreshAll();
+      });
+
+      // 달력 날짜 클릭
+      document.getElementById('calendarGrid').addEventListener('click', (e) => {
+        const cell = e.target.closest('.calendar-cell');
+        if (!cell) return;
+        openScheduleModal(cell.getAttribute('data-date'));
+      });
+
+      // 상단 일정 등록 버튼
+      document.getElementById('btnOpenAddModal').addEventListener('click', () => {
+        if (state.members.length === 0) {
+          showToast('먼저 [팀원 관리]에서 구성원을 1명 이상 등록해 주세요.', 'error');
+          openMemberModal();
+          return;
+        }
+        openScheduleModal(state.selectedDate || TODAY_STR);
+      });
+
+      document.getElementById('btnMobileAddForSelected').addEventListener('click', () => {
+        if (state.members.length === 0) {
+          showToast('먼저 [팀원 관리]에서 구성원을 1명 이상 등록해 주세요.', 'error');
+          openMemberModal();
+          return;
+        }
+        openScheduleModal(state.selectedDate);
+      });
+
+      // 일정 모달 닫기 및 모드 초기화
+      document.getElementById('btnCloseScheduleModal').addEventListener('click', closeScheduleModal);
+      document.getElementById('btnCancelForm').addEventListener('click', closeScheduleModal);
+      document.getElementById('scheduleModalBackdrop').addEventListener('click', closeScheduleModal);
+      document.getElementById('btnResetEditMode').addEventListener('click', resetScheduleFormMode);
+
+      document.getElementById('inputDate').addEventListener('change', (e) => {
+        const newDate = e.target.value;
+        if (newDate) {
+          state.selectedDate = newDate;
+          document.getElementById('modalDateTitle').textContent = formatKoreanDate(newDate);
+          renderModalScheduleList(newDate);
+        }
+      });
+
+      // 일정 등록 및 수정 저장 (Supabase DB)
+      document.getElementById('scheduleForm').addEventListener('submit', async (e) => {
+        e.preventDefault();
+        if (!state.supabase) {
+          showToast('Supabase에 연결되어 있지 않습니다.', 'error');
+          return;
+        }
+
+        const editId = document.getElementById('editingScheduleId').value;
+        const date = document.getElementById('inputDate').value;
+        const memberId = document.getElementById('inputMember').value;
+        const memberObj = state.members.find(m => m.id === memberId);
+        const categoryInput = document.querySelector('input[name="category"]:checked');
+        const category = categoryInput ? categoryInput.value : 'leave';
+        const memo = document.getElementById('inputMemo').value.trim();
+
+        if (!date || !memberObj) {
+          showToast('날짜와 구성원을 선택해 주세요.', 'error');
+          return;
+        }
+
+        const memberName = getMemberDisplayName(memberObj);
+        const submitBtn = document.getElementById('btnSubmitSchedule');
+        submitBtn.disabled = true;
+
+        try {
+          if (editId) {
+            // 기존 일정 수정
+            const { error } = await state.supabase
+              .from('schedules')
+              .update({
+                date,
+                member_id: memberObj.id,
+                member_name: memberName,
+                category,
+                memo
+              })
+              .eq('id', editId);
+
+            if (error) throw error;
+            showToast(`${memberName}님의 일정이 수정되었습니다.`);
+          } else {
+            // 신규 일정 등록
+            const newId = 'sch_' + Date.now() + '_' + Math.random().toString(36).substring(2, 6);
+            const { error } = await state.supabase
+              .from('schedules')
+              .insert([{
+                id: newId,
+                date,
+                member_id: memberObj.id,
+                member_name: memberName,
+                category,
+                memo
+              }]);
+
+            if (error) throw error;
+            showToast(`${memberName}님의 일정이 등록되었습니다.`);
+          }
+
+          const [y, m] = date.split('-').map(Number);
+          state.currentYear = y;
+          state.currentMonth = m - 1;
+          state.selectedDate = date;
+
+          resetScheduleFormMode();
+          await fetchSchedulesOnly();
+        } catch (err) {
+          console.error('일정 저장 오류:', err);
+          showToast('일정 저장 실패: ' + (err.message || 'DB 오류'), 'error');
+        } finally {
+          submitBtn.disabled = false;
+        }
+      });
+
+      // 일정 수정 / 삭제 버튼 클릭 (이벤트 위임)
+      document.body.addEventListener('click', async (e) => {
+        const editBtn = e.target.closest('[data-edit-schedule]');
+        if (editBtn) {
+          startEditSchedule(editBtn.getAttribute('data-edit-schedule'));
+          return;
+        }
+
+        const delBtn = e.target.closest('[data-delete-schedule]');
+        if (delBtn) {
+          const id = delBtn.getAttribute('data-delete-schedule');
+          try {
+            const { error } = await state.supabase.from('schedules').delete().eq('id', id);
+            if (error) throw error;
+            showToast('일정이 삭제되었습니다.');
+            await fetchSchedulesOnly();
+          } catch (err) {
+            console.error('삭제 오류:', err);
+            showToast('삭제 중 오류가 발생했습니다.', 'error');
+          }
+        }
+      });
+
+      // 팀원 관리 모달
+      document.getElementById('btnManageMembers').addEventListener('click', openMemberModal);
+      document.getElementById('btnCloseMemberModal').addEventListener('click', closeMemberModal);
+      document.getElementById('memberModalBackdrop').addEventListener('click', closeMemberModal);
+
+      // 팀원 추가 (members 테이블 Insert)
+      document.getElementById('addMemberForm').addEventListener('submit', async (e) => {
+        e.preventDefault();
+        const nameInput = document.getElementById('inputNewMemberName');
+        const roleInput = document.getElementById('inputNewMemberRole');
+        const name = nameInput.value.trim();
+        const role = roleInput.value.trim();
+        if (!name) return;
+
+        const newId = 'mem_' + Date.now() + '_' + Math.random().toString(36).substring(2, 6);
+
+        try {
+          const { error } = await state.supabase
+            .from('members')
+            .insert([{ id: newId, name, role }]);
+
+          if (error) throw error;
+
+          nameInput.value = '';
+          roleInput.value = '';
+          showToast(`${role ? name + ' ' + role : name}님이 추가되었습니다.`);
+          await fetchMembersOnly();
+        } catch (err) {
+          console.error('팀원 추가 오류:', err);
+          showToast('팀원 추가 실패: ' + (err.message || 'DB 오류'), 'error');
+        }
+      });
+
+      // 팀원 삭제 (members 테이블 Delete)
+      document.getElementById('memberListContainer').addEventListener('click', async (e) => {
+        const btn = e.target.closest('[data-remove-member]');
+        if (!btn) return;
+        const memberId = btn.getAttribute('data-remove-member');
+
+        try {
+          const { error } = await state.supabase.from('members').delete().eq('id', memberId);
+          if (error) throw error;
+          showToast('구성원이 목록에서 삭제되었습니다.');
+          await fetchMembersOnly();
+        } catch (err) {
+          console.error('팀원 삭제 오류:', err);
+          showToast('구성원 삭제 실패: ' + (err.message || 'DB 오류'), 'error');
+        }
+      });
+
+      // 설정 모달
+      document.getElementById('btnConnectionBadge').addEventListener('click', openSettingsModal);
+      document.getElementById('btnOpenSettingsFromBanner').addEventListener('click', openSettingsModal);
+      document.getElementById('btnOpenSettingsFooter').addEventListener('click', openSettingsModal);
+      document.getElementById('btnCloseSettingsModal').addEventListener('click', closeSettingsModal);
+      document.getElementById('btnCancelSettings').addEventListener('click', closeSettingsModal);
+      document.getElementById('settingsModalBackdrop').addEventListener('click', closeSettingsModal);
+
+      document.getElementById('settingsForm').addEventListener('submit', async (e) => {
+        e.preventDefault();
+        const url = normalizeSupabaseUrl(document.getElementById('inputSupabaseUrl').value);
+        const key = document.getElementById('inputSupabaseKey').value.trim();
+        state.supabaseUrl = url;
+        state.supabaseKey = key;
+        localStorage.setItem(CONFIG_STORAGE_KEY, JSON.stringify({ url, key }));
+        closeSettingsModal();
+        showToast('연결 설정이 저장되었습니다.');
+        await initSupabase();
+      });
+
+      document.getElementById('btnResetDefaultConfig').addEventListener('click', async () => {
+        localStorage.removeItem(CONFIG_STORAGE_KEY);
+        state.supabaseUrl = DEFAULT_SUPABASE_URL;
+        state.supabaseKey = DEFAULT_SUPABASE_KEY;
+        document.getElementById('inputSupabaseUrl').value = DEFAULT_SUPABASE_URL;
+        document.getElementById('inputSupabaseKey').value = DEFAULT_SUPABASE_KEY;
+        closeSettingsModal();
+        showToast('기본 내장 프로젝트로 복원되었습니다.');
+        await initSupabase();
+      });
+
+      // ESC 키 닫기
+      document.addEventListener('keydown', (e) => {
+        if (e.key === 'Escape') {
+          closeScheduleModal();
+          closeMemberModal();
+          closeSettingsModal();
+        }
+      });
+    }
+
+    // 초기화 실행
+    window.addEventListener('DOMContentLoaded', async () => {
+      loadConfig();
+      initEventListeners();
+      refreshAll();
+      await initSupabase();
+    });
+  </script>
+</body>
+</html>
