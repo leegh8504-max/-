@@ -116,7 +116,7 @@
         <p class="text-xs sm:text-sm text-slate-500">오늘 부재 및 주요 근무 인원을 한눈에 확인하세요.</p>
       </div>
 
-      <div id="todaySummaryGrid" class="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-6 gap-2 sm:gap-3"></div>
+      <div id="todaySummaryGrid" class="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-6 gap-2 sm:gap-3 items-stretch"></div>
     </section>
 
     <section class="bg-white rounded-2xl border border-slate-200/80 shadow-xs overflow-hidden">
@@ -810,25 +810,24 @@
         const matched = todayItems.filter(item => item.category === cat.id);
         const namesHtml = matched.length > 0
           ? matched.map(m => `
-              <div class="w-full px-2.5 py-1.5 rounded-lg text-[13px] sm:text-sm font-bold leading-snug ${cat.bgClass} border">
-                <span>${escapeHtml(m.member)}</span>
-                ${m.note ? `<span class="opacity-85 ml-1 font-medium text-xs">(${escapeHtml(m.note)})</span>` : ''}
+              <div class="w-full px-2.5 py-1.5 rounded-lg text-xs sm:text-[13px] font-bold leading-snug ${cat.bgClass} border truncate" title="${escapeHtml(m.member)}${m.note ? ' (' + escapeHtml(m.note) + ')' : ''}">
+                <span class="font-extrabold">${escapeHtml(m.member)}</span>${m.note ? `<span class="opacity-80 ml-1 font-medium">· ${escapeHtml(m.note)}</span>` : ''}
               </div>
             `).join('')
-          : `<span class="text-xs sm:text-[13px] text-slate-400">해당 인원 없음</span>`;
+          : `<div class="w-full px-2.5 py-1.5 rounded-lg text-xs sm:text-[13px] font-medium text-slate-400 bg-white/80 border border-slate-200/60">해당 인원 없음</div>`;
 
         return `
-          <div class="bg-slate-50/90 rounded-xl p-3 sm:p-3.5 border border-slate-200/80 ${cat.cardAccent} flex flex-col justify-between gap-2">
-            <div class="flex items-center justify-between gap-1">
+          <div class="h-full bg-slate-50/90 rounded-xl p-3 sm:p-3.5 border border-slate-200/80 ${cat.cardAccent} flex flex-col justify-between gap-2.5">
+            <div class="flex items-center justify-between gap-1.5 pb-1 border-b border-slate-200/60">
               <div class="flex items-center gap-1.5 min-w-0">
                 <i data-lucide="${cat.icon}" class="w-4 h-4 text-slate-700 shrink-0"></i>
-                <span class="text-sm font-extrabold text-slate-800 truncate">${cat.label}</span>
+                <span class="text-xs sm:text-sm font-extrabold text-slate-800 truncate">${cat.label}</span>
               </div>
               <span class="text-xs font-extrabold px-2 py-0.5 rounded-full bg-white border border-slate-200 text-slate-700 shrink-0">
                 ${matched.length}명
               </span>
             </div>
-            <div class="flex flex-col gap-1.5 min-h-[28px] justify-center">
+            <div class="flex-1 flex flex-col gap-1.5 justify-start">
               ${namesHtml}
             </div>
           </div>
@@ -936,27 +935,27 @@
         const holidayHtml = holidayName
           ? `<span class="block text-[9px] sm:text-[11px] font-extrabold text-rose-600 leading-tight truncate ${!isCurrentMonth ? 'opacity-40' : ''}" title="${escapeHtml(holidayName)}">${escapeHtml(holidayName)}</span>`
           : '';
-
-        const maxVisible = 4;
+        const maxVisible = 5;
         const visibleItems = daySchedules.slice(0, maxVisible);
         const hiddenCount = daySchedules.length - maxVisible;
 
         const badgesHtml = visibleItems.map(item => {
           const cat = CATEGORIES[item.category] || CATEGORIES.etc;
           const shortName = item.member.split(' ')[0];
+          const detailText = item.note ? `${cat.shortLabel}·${item.note}` : cat.shortLabel;
           return `
-            <div class="px-1 sm:px-1.5 py-0.5 sm:py-1 rounded-md text-[10px] sm:text-xs font-extrabold border ${cat.bgClass} leading-tight overflow-hidden" title="${escapeHtml(item.member)} - ${cat.label}${item.note ? ' (' + escapeHtml(item.note) + ')' : ''}">
-              <div class="flex items-center gap-0.5 sm:gap-1 truncate">
-                <span class="w-1.5 h-1.5 rounded-full ${cat.dotClass} shrink-0 hidden sm:inline-block"></span>
-                <span class="truncate">${escapeHtml(shortName)}</span>
-                <span class="opacity-85 font-bold shrink-0">·${cat.shortLabel}</span>
+            <div class="px-1.5 py-1 rounded-md text-[11px] sm:text-xs font-bold border ${cat.bgClass} leading-snug" title="${escapeHtml(item.member)} - ${cat.label}${item.note ? ' (' + escapeHtml(item.note) + ')' : ''}">
+              <div class="flex items-center gap-1 truncate">
+                <span class="w-1.5 h-1.5 rounded-full ${cat.dotClass} shrink-0"></span>
+                <span class="font-extrabold shrink-0">${escapeHtml(shortName)}</span>
+                <span class="truncate font-semibold opacity-90">${escapeHtml(detailText)}</span>
               </div>
             </div>
           `;
         }).join('');
 
         const moreHtml = hiddenCount > 0
-          ? `<div class="text-[10px] sm:text-[11px] font-extrabold text-indigo-600 pl-0.5">+${hiddenCount}명</div>`
+          ? `<div class="text-[11px] font-extrabold text-indigo-700 bg-indigo-50/90 px-1.5 py-0.5 rounded text-center">+${hiddenCount}건 더보기</div>`
           : '';
 
         const cellBgClass = !isCurrentMonth
@@ -968,9 +967,9 @@
               : 'bg-white hover:bg-slate-50';
 
         cellsHtml += `
-          <div data-date="${dateStr}" class="calendar-cell min-h-[104px] sm:min-h-[136px] p-1 sm:p-2 transition cursor-pointer flex flex-col justify-between group overflow-hidden ${cellBgClass}">
+          <div data-date="${dateStr}" class="calendar-cell min-h-[128px] sm:min-h-[162px] p-1.5 sm:p-2 transition cursor-pointer flex flex-col justify-between group ${cellBgClass}">
             <div class="mb-1">
-              <div class="flex items-center justify-between gap-0.5">
+              <div class="flex items-center justify-between gap-1">
                 ${dayBadgeHtml}
                 <span class="opacity-0 group-hover:opacity-100 text-slate-400 hover:text-indigo-600 transition hidden sm:inline-flex shrink-0">
                   <i data-lucide="plus" class="w-3.5 h-3.5"></i>
@@ -978,7 +977,7 @@
               </div>
               ${holidayHtml}
             </div>
-            <div class="space-y-0.5 sm:space-y-1 flex-1 overflow-hidden">
+            <div class="space-y-1 flex-1">
               ${badgesHtml}
               ${moreHtml}
             </div>
