@@ -5,22 +5,17 @@
   <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=5.0" />
   <title>K21포탑직장 일정표 - 실시간 팀 일정 공유 캘린더</title>
   <meta name="description" content="K21포탑직장 구성원의 휴가, 출장, 당직/근무, 회의, 교육 및 공지사항을 한눈에 공유하는 스마트 일정표" />
-  <!-- 스마트폰 홈 화면 아이콘 & 웹 앱 설정 -->
   <meta name="apple-mobile-web-app-capable" content="yes" />
   <meta name="apple-mobile-web-app-title" content="K21일정표" />
   <meta name="theme-color" content="#4f46e5" />
   <link rel="icon" type="image/svg+xml" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 64 64'%3E%3Crect width='64' height='64' rx='16' fill='%234f46e5'/%3E%3Ctext x='50%25' y='54%25' dominant-baseline='middle' text-anchor='middle' fill='white' font-family='sans-serif' font-weight='bold' font-size='22'%3EK21%3C/text%3E%3C/svg%3E" />
   <link rel="apple-touch-icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 180 180'%3E%3Crect width='180' height='180' rx='40' fill='%234f46e5'/%3E%3Ctext x='50%25' y='53%25' dominant-baseline='middle' text-anchor='middle' fill='white' font-family='sans-serif' font-weight='bold' font-size='60'%3EK21%3C/text%3E%3C/svg%3E" />
 
-  <!-- Tailwind CSS -->
   <script src="https://cdn.tailwindcss.com"></script>
-  <!-- Supabase JS Client (실시간 DB 공유용) -->
   <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
-  <!-- Google Fonts: Noto Sans KR & Inter -->
   <link rel="preconnect" href="https://fonts.googleapis.com">
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
   <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=Noto+Sans+KR:wght@400;500;600;700;800&display=swap" rel="stylesheet">
-  <!-- Lucide Icons -->
   <script src="https://unpkg.com/lucide@latest"></script>
   <script>
     tailwind.config = {
@@ -52,12 +47,8 @@
 </head>
 <body class="bg-slate-50 text-slate-800 antialiased selection:bg-indigo-100 selection:text-indigo-700 min-h-screen flex flex-col">
 
-  <!-- =====================================================================
-       상단 내비게이션 헤더 (모바일 2줄 / PC 1줄 반응형 배치로 모든 버튼 누락 방지)
-  ====================================================================== -->
   <header class="bg-white border-b border-slate-200 sticky top-0 z-30 shadow-xs">
     <div class="max-w-7xl mx-auto px-3 sm:px-6 lg:px-8 py-2.5 sm:py-0 sm:h-16 flex flex-col sm:flex-row sm:items-center justify-between gap-2">
-      <!-- 1행: 로고 + 타이틀 + 동기화 배지 -->
       <div class="flex items-center justify-between gap-2 min-w-0">
         <div class="flex items-center gap-2 min-w-0">
           <div class="w-8 h-8 sm:w-9 sm:h-9 rounded-xl bg-indigo-600 text-white flex items-center justify-center shadow-sm shrink-0">
@@ -76,21 +67,17 @@
         </div>
       </div>
 
-      <!-- 2행(모바일) / 우측(PC): 관리자 모드 + 팀원 관리 + 일정 등록 (모바일에서도 글자까지 모두 노출) -->
       <div class="flex items-center justify-end gap-1.5 sm:gap-2.5 flex-wrap">
-        <!-- 관리자 모드 전환 버튼 -->
         <button id="btnToggleAdmin" type="button" class="inline-flex items-center justify-center gap-1 px-2.5 sm:px-3 py-1.5 sm:py-2 text-xs sm:text-sm font-bold rounded-xl border transition">
           <i id="adminIcon" data-lucide="lock" class="w-3.5 h-3.5 sm:w-4 sm:h-4"></i>
           <span id="adminBtnLabel">일반 모드</span>
         </button>
 
-        <!-- 팀원 관리 (관리자 모드일 때 모바일에서도 텍스트까지 명확히 표시) -->
         <button id="btnManageMembers" type="button" class="hidden inline-flex items-center justify-center gap-1 px-2.5 sm:px-3 py-1.5 sm:py-2 text-xs sm:text-sm font-bold text-slate-700 bg-white border border-slate-300 rounded-xl hover:bg-slate-50 transition">
           <i data-lucide="users" class="w-3.5 h-3.5 sm:w-4 sm:h-4 text-slate-600"></i>
           <span>팀원 관리</span>
         </button>
 
-        <!-- 일정 등록 -->
         <button id="btnOpenAddModal" type="button" class="inline-flex items-center justify-center gap-1 px-3 sm:px-3.5 py-1.5 sm:py-2 text-xs sm:text-sm font-extrabold text-white bg-indigo-600 rounded-xl hover:bg-indigo-700 active:bg-indigo-800 shadow-sm transition">
           <i data-lucide="plus" class="w-4 h-4"></i>
           <span>일정 등록</span>
@@ -99,12 +86,8 @@
     </div>
   </header>
 
-  <!-- 메인 컨테이너 -->
   <main class="flex-1 max-w-7xl w-full mx-auto px-2.5 sm:px-6 lg:px-8 py-3.5 sm:py-6 space-y-4 sm:space-y-6">
 
-    <!-- =====================================================================
-         1. 팀 공지사항 섹션 (별도 게시판 영역)
-    ====================================================================== -->
     <section aria-label="팀 공지사항" class="bg-amber-50/80 rounded-2xl border border-amber-200/90 p-3.5 sm:p-5 shadow-xs">
       <div class="flex items-center justify-between gap-2 mb-3">
         <div class="flex items-center gap-2">
@@ -120,14 +103,9 @@
         </button>
       </div>
 
-      <div id="noticeListContainer" class="space-y-2">
-        <!-- JS로 동적 렌더링 -->
-      </div>
+      <div id="noticeListContainer" class="space-y-2"></div>
     </section>
 
-    <!-- =====================================================================
-         2. 오늘의 팀 현황 요약 카드 섹션 (모바일 1~2열 가독성 극대화)
-    ====================================================================== -->
     <section aria-label="오늘의 팀 현황" class="bg-white rounded-2xl border border-slate-200/80 p-3.5 sm:p-5 shadow-xs">
       <div class="flex flex-col sm:flex-row sm:items-center justify-between gap-1.5 mb-3.5">
         <div class="flex items-center gap-2 flex-wrap">
@@ -138,20 +116,12 @@
         <p class="text-xs sm:text-sm text-slate-500">오늘 부재 및 주요 근무 인원을 한눈에 확인하세요.</p>
       </div>
 
-      <!-- 6개 카테고리 요약 그리드 (모바일 2열, 태블릿 3열, PC 6열) -->
-      <div id="todaySummaryGrid" class="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-6 gap-2 sm:gap-3">
-        <!-- JS로 동적 렌더링 -->
-      </div>
+      <div id="todaySummaryGrid" class="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-6 gap-2 sm:gap-3"></div>
     </section>
 
-    <!-- =====================================================================
-         3. 필터 및 월간 달력 섹션 (모바일 가로 줄바꿈 칩 + 선명한 달력 뱃지)
-    ====================================================================== -->
     <section class="bg-white rounded-2xl border border-slate-200/80 shadow-xs overflow-hidden">
-      <!-- 상단 필터 컨트롤 바 -->
       <div class="p-3.5 sm:p-5 border-b border-slate-100 bg-slate-50/60 space-y-3">
         <div class="flex flex-col lg:flex-row lg:items-center justify-between gap-2.5">
-          <!-- 월 이동 네비게이션 -->
           <div class="flex items-center justify-between sm:justify-start gap-2">
             <div class="flex items-center bg-white border border-slate-200 rounded-xl p-1 shadow-2xs flex-1 sm:flex-initial justify-between">
               <button id="btnPrevMonth" type="button" aria-label="이전 달" class="p-1.5 rounded-lg text-slate-600 hover:bg-slate-100 hover:text-slate-900 transition">
@@ -169,7 +139,6 @@
             </button>
           </div>
 
-          <!-- 인원 필터 & 초기화 -->
           <div class="flex items-center gap-2">
             <div class="relative flex-1 sm:flex-initial sm:min-w-[180px]">
               <i data-lucide="user-check" class="w-4 h-4 text-slate-400 absolute left-3 top-1/2 -translate-y-1/2 pointer-events-none"></i>
@@ -186,15 +155,10 @@
           </div>
         </div>
 
-        <!-- 6개 카테고리 토글 필터 바 (모바일에서도 잘리지 않도록 flex-wrap으로 전체 표시) -->
-        <div class="flex flex-wrap items-center gap-1.5 sm:gap-2" id="categoryFilterBar">
-          <!-- JS 동적 렌더링 -->
-        </div>
+        <div class="flex flex-wrap items-center gap-1.5 sm:gap-2" id="categoryFilterBar"></div>
       </div>
 
-      <!-- 월간 달력 그리드 -->
       <div class="w-full">
-        <!-- 요일 헤더 -->
         <div class="grid grid-cols-7 border-b border-slate-200 bg-slate-50 text-center text-xs sm:text-sm font-extrabold py-2">
           <div class="text-rose-500">일</div>
           <div class="text-slate-700">월</div>
@@ -205,16 +169,10 @@
           <div class="text-indigo-500">토</div>
         </div>
 
-        <!-- 날짜 셀 컨테이너 -->
-        <div id="calendarGrid" class="grid grid-cols-7 divide-x divide-y divide-slate-200/80 bg-white">
-          <!-- JS로 날짜 셀 렌더링 -->
-        </div>
+        <div id="calendarGrid" class="grid grid-cols-7 divide-x divide-y divide-slate-200/80 bg-white"></div>
       </div>
     </section>
 
-    <!-- =====================================================================
-         4. 모바일 전용: 선택된 날짜 상세 일정 리스트 패널
-    ====================================================================== -->
     <section id="mobileDayDetailSection" class="lg:hidden bg-white rounded-2xl border border-indigo-200/80 p-3.5 shadow-xs">
       <div class="flex items-center justify-between gap-2 mb-3">
         <div class="min-w-0">
@@ -226,13 +184,10 @@
           <span>일정 추가</span>
         </button>
       </div>
-      <div id="mobileDayScheduleList" class="space-y-2">
-        <!-- JS 동적 렌더링 -->
-      </div>
+      <div id="mobileDayScheduleList" class="space-y-2"></div>
     </section>
   </main>
 
-  <!-- 푸터 (관리자 도구도 모바일에서 항상 확인 가능하도록 반응형 배치) -->
   <footer class="max-w-7xl w-full mx-auto px-3 sm:px-6 lg:px-8 py-5 text-center sm:flex sm:items-center sm:justify-between text-xs text-slate-500 space-y-2 sm:space-y-0">
     <p>K21포탑직장 일정표 · 일반 모드는 조회 및 일정 등록, 관리자 모드는 공지/팀원/삭제 관리를 지원합니다.</p>
     <div id="adminFooterTools" class="hidden flex items-center justify-center gap-4">
@@ -241,15 +196,11 @@
     </div>
   </footer>
 
-  <!-- =====================================================================
-       모달 1: 날짜별 일정 상세 조회 및 신규 등록 모달 (모바일 바텀시트/풀스크린 친화형)
-  ====================================================================== -->
   <div id="scheduleModal" class="fixed inset-0 z-50 hidden" role="dialog" aria-modal="true">
     <div id="scheduleModalBackdrop" class="fixed inset-0 bg-slate-900/50 backdrop-blur-xs transition-opacity"></div>
 
     <div class="fixed inset-0 z-10 overflow-y-auto p-2.5 sm:p-6 flex items-end sm:items-center justify-center">
       <div class="bg-white w-full max-w-xl rounded-2xl shadow-xl border border-slate-200 overflow-hidden animate-fade-in my-auto">
-        <!-- 모달 헤더 -->
         <div class="px-4 sm:px-5 py-3.5 border-b border-slate-100 flex items-center justify-between bg-slate-50/90">
           <div class="min-w-0">
             <div class="flex items-center gap-2 flex-wrap">
@@ -264,27 +215,22 @@
         </div>
 
         <div class="p-4 sm:p-5 space-y-4 sm:space-y-5 max-h-[82vh] overflow-y-auto">
-          <!-- 해당 날짜 등록된 일정 목록 -->
           <div>
             <div class="flex items-center justify-between mb-2">
               <h4 class="text-xs font-extrabold text-slate-500 uppercase tracking-wider">해당 날짜 등록 일정</h4>
               <span id="modalScheduleCount" class="text-xs font-extrabold text-slate-600 bg-slate-100 px-2.5 py-0.5 rounded-full">0건</span>
             </div>
-            <div id="modalScheduleList" class="space-y-2">
-              <!-- JS로 일정 아이템 렌더링 -->
-            </div>
+            <div id="modalScheduleList" class="space-y-2"></div>
           </div>
 
           <hr class="border-slate-100" />
 
-          <!-- 새 일정 등록 폼 -->
           <form id="addScheduleForm" class="space-y-3.5 sm:space-y-4">
             <h4 class="text-sm sm:text-base font-extrabold text-slate-900 flex items-center gap-1.5">
               <i data-lucide="calendar-plus" class="w-4 h-4 text-indigo-600"></i>
               <span>새 일정 추가하기</span>
             </h4>
 
-            <!-- 기간 설정 (시작일 ~ 종료일) -->
             <div class="grid grid-cols-1 sm:grid-cols-2 gap-2.5 bg-slate-50 p-3 rounded-xl border border-slate-200/80">
               <div>
                 <label for="inputStartDate" class="block text-xs font-extrabold text-slate-700 mb-1">시작일</label>
@@ -296,7 +242,6 @@
               </div>
             </div>
 
-            <!-- 다중 구성원 선택 -->
             <div>
               <div class="flex items-center justify-between mb-1.5">
                 <label class="block text-xs font-extrabold text-slate-700">구성원 선택 <span class="text-indigo-600">(복수 선택 가능)</span></label>
@@ -306,26 +251,19 @@
                   <button type="button" id="btnClearAllMembers" class="text-xs font-semibold text-slate-500 hover:underline">해제</button>
                 </div>
               </div>
-              <div id="inputMemberCheckboxes" class="grid grid-cols-2 sm:grid-cols-3 gap-2 max-h-36 overflow-y-auto p-2.5 bg-slate-50 rounded-xl border border-slate-200/80">
-                <!-- JS로 구성원 체크박스 렌더링 -->
-              </div>
+              <div id="inputMemberCheckboxes" class="grid grid-cols-2 sm:grid-cols-3 gap-2 max-h-36 overflow-y-auto p-2.5 bg-slate-50 rounded-xl border border-slate-200/80"></div>
             </div>
 
-            <!-- 일정 카테고리 선택 (6개 라디오 카드) -->
             <div>
               <label class="block text-xs font-extrabold text-slate-700 mb-1.5">일정 유형</label>
-              <div id="inputCategoryGroup" class="grid grid-cols-3 sm:grid-cols-6 gap-2">
-                <!-- JS로 6개 라디오 버튼 렌더링 -->
-              </div>
+              <div id="inputCategoryGroup" class="grid grid-cols-3 sm:grid-cols-6 gap-2"></div>
             </div>
 
-            <!-- 상세 메모 -->
             <div>
               <label for="inputNote" class="block text-xs font-extrabold text-slate-700 mb-1">상세 내용 / 메모 (선택)</label>
               <input type="text" id="inputNote" maxlength="40" placeholder="예: 오전 반차, 창원 출장, 주간 당직, 직무 교육 등" class="w-full px-3.5 py-2 text-sm bg-slate-50 border border-slate-200 rounded-xl focus:bg-white focus:outline-none focus:ring-2 focus:ring-indigo-500/20 focus:border-indigo-500 transition" />
             </div>
 
-            <!-- 제출 버튼 -->
             <div class="pt-1 flex justify-end gap-2">
               <button type="button" id="btnCancelForm" class="px-4 py-2.5 text-sm font-bold text-slate-600 bg-slate-100 hover:bg-slate-200 rounded-xl transition">닫기</button>
               <button type="submit" class="px-5 py-2.5 text-sm font-extrabold text-white bg-indigo-600 hover:bg-indigo-700 rounded-xl shadow-xs transition inline-flex items-center gap-1.5">
@@ -339,9 +277,6 @@
     </div>
   </div>
 
-  <!-- =====================================================================
-       모달 2: 공지사항 등록/수정 모달 (관리자 전용)
-  ====================================================================== -->
   <div id="noticeModal" class="fixed inset-0 z-50 hidden" role="dialog" aria-modal="true">
     <div id="noticeModalBackdrop" class="fixed inset-0 bg-slate-900/50 backdrop-blur-xs transition-opacity"></div>
 
@@ -380,9 +315,6 @@
     </div>
   </div>
 
-  <!-- =====================================================================
-       모달 3: 팀원 관리 모달 (관리자 전용)
-  ====================================================================== -->
   <div id="memberModal" class="fixed inset-0 z-50 hidden" role="dialog" aria-modal="true">
     <div id="memberModalBackdrop" class="fixed inset-0 bg-slate-900/50 backdrop-blur-xs transition-opacity"></div>
 
@@ -406,17 +338,12 @@
             </button>
           </form>
 
-          <div class="space-y-2 max-h-64 overflow-y-auto pr-1" id="memberListContainer">
-            <!-- JS 동적 렌더링 -->
-          </div>
+          <div class="space-y-2 max-h-64 overflow-y-auto pr-1" id="memberListContainer"></div>
         </div>
       </div>
     </div>
   </div>
 
-  <!-- =====================================================================
-       모달 4: 관리자 로그인 / 비밀번호 변경 모달
-  ====================================================================== -->
   <div id="adminAuthModal" class="fixed inset-0 z-50 hidden" role="dialog" aria-modal="true">
     <div id="adminAuthBackdrop" class="fixed inset-0 bg-slate-900/50 backdrop-blur-xs transition-opacity"></div>
 
@@ -449,23 +376,14 @@
     </div>
   </div>
 
-  <!-- 토스트 알림 컨테이너 -->
   <div id="toastContainer" class="fixed bottom-4 left-3 right-3 sm:left-auto sm:right-5 z-50 flex flex-col items-center sm:items-end gap-2 pointer-events-none"></div>
 
-  <!-- =====================================================================
-       애플리케이션 로직 (JavaScript)
-  ====================================================================== -->
   <script>
-    /**
-     * [선택] Supabase 실시간 동기화 설정
-     * 기존에 사용하시던 Supabase 프로젝트의 URL과 Anon Key를 아래 두 줄에 입력하시면
-     * 모든 팀원 기기에서 일정·공지·팀원이 실시간으로 동기화됩니다.
-     */
     const SUPABASE_URL = 'https://sqbapcppussbyenqicqw.supabase.co';
     const SUPABASE_ANON_KEY = 'sb_publishable_hYBjUENCLQGLebvXedOnvA_LOvTf5iZ';
 
     let supabaseClient = null;
-    if (SUPABASE_URL && SUPABASE_ANON_KEY && window.supabase) {
+    if (SUPABASE_URL && SUPABASE_ANON_KEY && window.supabase && typeof window.supabase.createClient === 'function') {
       try {
         supabaseClient = window.supabase.createClient(SUPABASE_URL, SUPABASE_ANON_KEY);
       } catch (err) {
@@ -473,9 +391,16 @@
       }
     }
 
-    /**
-     * 6개 일정 카테고리 메타데이터 (휴가, 출장, 당직/근무, 회의, 교육, 기타)
-     */
+    function safeCreateIcons() {
+      try {
+        if (window.lucide && typeof window.lucide.createIcons === 'function') {
+          window.lucide.createIcons();
+        }
+      } catch (e) {
+        console.warn('아이콘 렌더링 건너뜀:', e);
+      }
+    }
+
     const CATEGORIES = {
       leave: {
         id: 'leave',
@@ -539,9 +464,6 @@
       }
     };
 
-    /**
-     * 대한민국 법정 공휴일 및 대체공휴일 데이터 (2025 ~ 2027)
-     */
     const KOREAN_HOLIDAYS = {
       '2025-01-01': '신정',
       '2025-01-28': '설날연휴', '2025-01-29': '설날', '2025-01-30': '설날연휴',
@@ -581,6 +503,7 @@
     };
 
     function getHolidayName(dateStr) {
+      if (!dateStr) return null;
       if (KOREAN_HOLIDAYS[dateStr]) return KOREAN_HOLIDAYS[dateStr];
       const md = dateStr.slice(5);
       const fixedSolar = {
@@ -611,8 +534,9 @@
     }
 
     function formatKoreanDate(dateStr) {
+      if (!dateStr) return '';
       const [y, m, d] = dateStr.split('-').map(Number);
-      const date = new Date(y, m - 1, d);
+      const date = new Date(y, (m || 1) - 1, d || 1);
       const days = ['일', '월', '화', '수', '목', '금', '토'];
       return `${y}년 ${m}월 ${d}일 (${days[date.getDay()]})`;
     }
@@ -635,20 +559,6 @@
 
     const TODAY_OBJ = new Date();
     const TODAY_STR = formatDateStr(TODAY_OBJ);
-
-    const state = {
-      isAdmin: false,
-      adminPassword: localStorage.getItem(STORAGE_KEYS.ADMIN_PW) || '1234',
-      authModalMode: 'LOGIN',
-      currentYear: TODAY_OBJ.getFullYear(),
-      currentMonth: TODAY_OBJ.getMonth(),
-      selectedDate: TODAY_STR,
-      filterMember: 'ALL',
-      filterCategories: new Set(Object.keys(CATEGORIES)),
-      members: [],
-      schedules: [],
-      notices: []
-    };
 
     function createDefaultData() {
       const defaultMembers = [
@@ -686,8 +596,49 @@
       return { defaultMembers, defaultSchedules, defaultNotices };
     }
 
+    const initialDefaults = createDefaultData();
+
+    const state = {
+      isAdmin: false,
+      adminPassword: '1234',
+      authModalMode: 'LOGIN',
+      currentYear: TODAY_OBJ.getFullYear(),
+      currentMonth: TODAY_OBJ.getMonth(),
+      selectedDate: TODAY_STR,
+      filterMember: 'ALL',
+      filterCategories: new Set(Object.keys(CATEGORIES)),
+      members: [...initialDefaults.defaultMembers],
+      schedules: [...initialDefaults.defaultSchedules],
+      notices: [...initialDefaults.defaultNotices]
+    };
+
+    try {
+      const savedPw = localStorage.getItem(STORAGE_KEYS.ADMIN_PW);
+      if (savedPw) state.adminPassword = savedPw;
+    } catch (e) {}
+
+    function loadLocalFallback() {
+      try {
+        const savedMembers = localStorage.getItem(STORAGE_KEYS.MEMBERS);
+        const savedSchedules = localStorage.getItem(STORAGE_KEYS.SCHEDULES);
+        const savedNotices = localStorage.getItem(STORAGE_KEYS.NOTICES);
+
+        if (savedMembers && savedSchedules) {
+          const parsedMembers = JSON.parse(savedMembers);
+          const parsedSchedules = JSON.parse(savedSchedules);
+          const parsedNotices = savedNotices ? JSON.parse(savedNotices) : initialDefaults.defaultNotices;
+          if (Array.isArray(parsedMembers) && parsedMembers.length > 0) state.members = parsedMembers;
+          if (Array.isArray(parsedSchedules)) state.schedules = parsedSchedules;
+          if (Array.isArray(parsedNotices) && parsedNotices.length > 0) state.notices = parsedNotices;
+        }
+      } catch (e) {
+        console.warn('로컬 저장소 읽기 실패:', e);
+      }
+    }
+
     async function loadInitialData() {
       const badge = document.getElementById('syncStatusBadge');
+      loadLocalFallback();
 
       if (supabaseClient) {
         try {
@@ -697,8 +648,10 @@
             supabaseClient.from('notices').select('*').order('created_at', { ascending: false })
           ]);
 
-          if (!memRes.error && memRes.data) state.members = memRes.data.map(r => r.name);
-          if (!schRes.error && schRes.data) {
+          if (!memRes.error && Array.isArray(memRes.data) && memRes.data.length > 0) {
+            state.members = memRes.data.map(r => r.name);
+          }
+          if (!schRes.error && Array.isArray(schRes.data)) {
             state.schedules = schRes.data.map(r => ({
               id: String(r.id),
               date: r.date,
@@ -707,7 +660,7 @@
               note: r.note || ''
             }));
           }
-          if (!notRes.error && notRes.data) {
+          if (!notRes.error && Array.isArray(notRes.data) && notRes.data.length > 0) {
             state.notices = notRes.data.map(r => ({
               id: String(r.id),
               title: r.title,
@@ -718,36 +671,18 @@
           }
 
           if (badge) {
-            badge.className = 'inline-flex items-center gap-1 px-2 py-0.5 rounded-full text-[11px] font-bold bg-emerald-50 text-emerald-700 border border-emerald-200 shrink-0';
-            badge.innerHTML = `<span class="w-1.5 h-1.5 rounded-full bg-emerald-500 animate-pulse"></span><span>실시간 공유중</span>`;
+            if (!memRes.error && !schRes.error && !notRes.error) {
+              badge.className = 'inline-flex items-center gap-1 px-2 py-0.5 rounded-full text-[11px] font-bold bg-emerald-50 text-emerald-700 border border-emerald-200 shrink-0';
+              badge.innerHTML = `<span class="w-1.5 h-1.5 rounded-full bg-emerald-500 animate-pulse"></span><span>실시간 공유중</span>`;
+            } else {
+              badge.className = 'inline-flex items-center gap-1 px-2 py-0.5 rounded-full text-[11px] font-bold bg-amber-50 text-amber-800 border border-amber-200 shrink-0';
+              badge.innerHTML = `<span class="w-1.5 h-1.5 rounded-full bg-amber-500"></span><span>DB 테이블 확인 필요</span>`;
+            }
           }
           return;
         } catch (err) {
-          console.error('Supabase 로드 실패, 로컬 모드로 전환:', err);
+          console.error('Supabase 로드 실패:', err);
         }
-      }
-
-      try {
-        const savedMembers = localStorage.getItem(STORAGE_KEYS.MEMBERS);
-        const savedSchedules = localStorage.getItem(STORAGE_KEYS.SCHEDULES);
-        const savedNotices = localStorage.getItem(STORAGE_KEYS.NOTICES);
-
-        if (savedMembers && savedSchedules) {
-          state.members = JSON.parse(savedMembers);
-          state.schedules = JSON.parse(savedSchedules);
-          state.notices = savedNotices ? JSON.parse(savedNotices) : createDefaultData().defaultNotices;
-        } else {
-          const def = createDefaultData();
-          state.members = def.defaultMembers;
-          state.schedules = def.defaultSchedules;
-          state.notices = def.defaultNotices;
-          saveToLocalStorage();
-        }
-      } catch (e) {
-        const def = createDefaultData();
-        state.members = def.defaultMembers;
-        state.schedules = def.defaultSchedules;
-        state.notices = def.defaultNotices;
       }
     }
 
@@ -763,6 +698,7 @@
 
     function showToast(message, type = 'success') {
       const container = document.getElementById('toastContainer');
+      if (!container) return;
       const toast = document.createElement('div');
       const bgStyle = type === 'error' ? 'bg-rose-600 text-white' : 'bg-slate-800 text-white';
 
@@ -772,7 +708,7 @@
         <span>${escapeHtml(message)}</span>
       `;
       container.appendChild(toast);
-      lucide.createIcons();
+      safeCreateIcons();
 
       setTimeout(() => {
         toast.style.opacity = '0';
@@ -800,26 +736,29 @@
       const openNoticeBtn = document.getElementById('btnOpenNoticeModal');
       const adminFooterTools = document.getElementById('adminFooterTools');
 
+      if (!toggleBtn || !adminIcon || !adminLabel) return;
+
       if (state.isAdmin) {
         toggleBtn.className = 'inline-flex items-center justify-center gap-1 px-2.5 sm:px-3 py-1.5 sm:py-2 text-xs sm:text-sm font-extrabold rounded-xl border border-emerald-300 bg-emerald-50 text-emerald-800 hover:bg-emerald-100 transition';
         adminIcon.setAttribute('data-lucide', 'unlock');
         adminLabel.textContent = '관리자 모드';
-        manageMembersBtn.classList.remove('hidden');
-        openNoticeBtn.classList.remove('hidden');
-        adminFooterTools.classList.remove('hidden');
+        if (manageMembersBtn) manageMembersBtn.classList.remove('hidden');
+        if (openNoticeBtn) openNoticeBtn.classList.remove('hidden');
+        if (adminFooterTools) adminFooterTools.classList.remove('hidden');
       } else {
         toggleBtn.className = 'inline-flex items-center justify-center gap-1 px-2.5 sm:px-3 py-1.5 sm:py-2 text-xs sm:text-sm font-bold rounded-xl border border-slate-300 bg-white text-slate-700 hover:bg-slate-50 transition';
         adminIcon.setAttribute('data-lucide', 'lock');
         adminLabel.textContent = '일반 모드';
-        manageMembersBtn.classList.add('hidden');
-        openNoticeBtn.classList.add('hidden');
-        adminFooterTools.classList.add('hidden');
+        if (manageMembersBtn) manageMembersBtn.classList.add('hidden');
+        if (openNoticeBtn) openNoticeBtn.classList.add('hidden');
+        if (adminFooterTools) adminFooterTools.classList.add('hidden');
       }
     }
 
     function renderNotices() {
       const container = document.getElementById('noticeListContainer');
       const badge = document.getElementById('noticeCountBadge');
+      if (!container || !badge) return;
       badge.textContent = `${state.notices.length}건`;
 
       if (state.notices.length === 0) {
@@ -860,8 +799,11 @@
     }
 
     function renderTodaySummary() {
-      document.getElementById('todayDateLabel').textContent = formatKoreanDate(TODAY_STR);
+      const dateLabel = document.getElementById('todayDateLabel');
       const grid = document.getElementById('todaySummaryGrid');
+      if (!dateLabel || !grid) return;
+
+      dateLabel.textContent = formatKoreanDate(TODAY_STR);
       const todayItems = state.schedules.filter(s => s.date === TODAY_STR);
 
       grid.innerHTML = Object.values(CATEGORIES).map(cat => {
@@ -896,13 +838,15 @@
 
     function renderFilterControls() {
       const memberSelect = document.getElementById('filterMember');
+      const chipBar = document.getElementById('categoryFilterBar');
+      if (!memberSelect || !chipBar) return;
+
       const currentVal = state.filterMember;
       memberSelect.innerHTML = `<option value="ALL">전체 구성원 (${state.members.length}명)</option>` +
         state.members.map(m => `<option value="${escapeHtml(m)}">${escapeHtml(m)}</option>`).join('');
       memberSelect.value = state.members.includes(currentVal) ? currentVal : 'ALL';
       state.filterMember = memberSelect.value;
 
-      const chipBar = document.getElementById('categoryFilterBar');
       const chipsHtml = Object.values(CATEGORIES).map(cat => {
         const isActive = state.filterCategories.has(cat.id);
         const btnClass = isActive
@@ -920,7 +864,8 @@
       chipBar.innerHTML = `<span class="text-xs font-extrabold text-slate-500 mr-0.5">유형:</span>` + chipsHtml;
 
       const isFiltered = state.filterMember !== 'ALL' || state.filterCategories.size !== Object.keys(CATEGORIES).length;
-      document.getElementById('btnResetFilters').classList.toggle('hidden', !isFiltered);
+      const resetBtn = document.getElementById('btnResetFilters');
+      if (resetBtn) resetBtn.classList.toggle('hidden', !isFiltered);
     }
 
     function getFilteredSchedules() {
@@ -931,14 +876,14 @@
       });
     }
 
-    /**
-     * 월간 달력 그리드 렌더링 (모바일에서도 날짜·공휴일·이름·유형이 빠짐없이 선명하게 표시)
-     */
     function renderCalendar() {
+      const monthTitle = document.getElementById('currentMonthTitle');
+      const gridEl = document.getElementById('calendarGrid');
+      if (!monthTitle || !gridEl) return;
+
       const year = state.currentYear;
       const month = state.currentMonth;
-
-      document.getElementById('currentMonthTitle').textContent = `${year}년 ${month + 1}월`;
+      monthTitle.textContent = `${year}년 ${month + 1}월`;
 
       const firstDayOfMonth = new Date(year, month, 1).getDay();
       const daysInMonth = new Date(year, month + 1, 0).getDate();
@@ -988,12 +933,10 @@
           ? `<span class="inline-flex items-center justify-center w-5 h-5 sm:w-7 sm:h-7 rounded-full bg-indigo-600 text-white font-extrabold text-[11px] sm:text-sm shadow-xs shrink-0">${dayNum}</span>`
           : `<span class="inline-flex items-center justify-center w-5 h-5 sm:w-7 sm:h-7 rounded-full font-extrabold text-[11px] sm:text-sm ${numColorClass} shrink-0">${dayNum}</span>`;
 
-        // 공휴일 명칭 (모바일에서도 깨지지 않고 날짜 아래 또는 옆에 선명하게 표시)
         const holidayHtml = holidayName
           ? `<span class="block text-[9px] sm:text-[11px] font-extrabold text-rose-600 leading-tight truncate ${!isCurrentMonth ? 'opacity-40' : ''}" title="${escapeHtml(holidayName)}">${escapeHtml(holidayName)}</span>`
           : '';
 
-        // 달력 셀 내 일정 뱃지 (모바일에서는 세로 스택으로 이름·유형을 모두 선명하게 노출)
         const maxVisible = 4;
         const visibleItems = daySchedules.slice(0, maxVisible);
         const hiddenCount = daySchedules.length - maxVisible;
@@ -1043,7 +986,7 @@
         `;
       }
 
-      document.getElementById('calendarGrid').innerHTML = cellsHtml;
+      gridEl.innerHTML = cellsHtml;
       renderMobileDayDetail();
     }
 
@@ -1051,11 +994,12 @@
       const titleEl = document.getElementById('mobileSelectedDateTitle');
       const holidayEl = document.getElementById('mobileSelectedHolidayLabel');
       const listEl = document.getElementById('mobileDayScheduleList');
+      if (!titleEl || !holidayEl || !listEl) return;
 
       titleEl.textContent = `${formatKoreanDate(state.selectedDate)} 일정`;
       const holiday = getHolidayName(state.selectedDate);
       if (holiday) {
-        holidayEl.textContent = `🎌 법정 공휴일: ${holiday}`;
+        holidayEl.textContent = `법정 공휴일: ${holiday}`;
         holidayEl.classList.remove('hidden');
       } else {
         holidayEl.classList.add('hidden');
@@ -1144,7 +1088,7 @@
       renderModalScheduleList(dateStr);
 
       document.getElementById('scheduleModal').classList.remove('hidden');
-      lucide.createIcons();
+      safeCreateIcons();
     }
 
     function renderModalScheduleList(dateStr) {
@@ -1161,7 +1105,7 @@
       } else {
         listEl.innerHTML = items.map(item => createScheduleRowHtml(item)).join('');
       }
-      lucide.createIcons();
+      safeCreateIcons();
     }
 
     function closeScheduleModal() {
@@ -1183,7 +1127,7 @@
       document.getElementById('inputNoticeImportant').checked = notice ? notice.important : false;
 
       document.getElementById('noticeModal').classList.remove('hidden');
-      lucide.createIcons();
+      safeCreateIcons();
     }
 
     function closeNoticeModal() {
@@ -1197,7 +1141,7 @@
       }
       renderMemberList();
       document.getElementById('memberModal').classList.remove('hidden');
-      lucide.createIcons();
+      safeCreateIcons();
     }
 
     function closeMemberModal() {
@@ -1230,7 +1174,7 @@
           </div>
         `;
       }).join('');
-      lucide.createIcons();
+      safeCreateIcons();
     }
 
     function openAdminAuthModal(mode = 'LOGIN') {
@@ -1249,7 +1193,7 @@
       }
 
       document.getElementById('adminAuthModal').classList.remove('hidden');
-      lucide.createIcons();
+      safeCreateIcons();
       setTimeout(() => inputEl.focus(), 50);
     }
 
@@ -1258,12 +1202,16 @@
     }
 
     function refreshAll() {
-      updateAdminUI();
-      renderNotices();
-      renderTodaySummary();
-      renderFilterControls();
-      renderCalendar();
-      lucide.createIcons();
+      try {
+        updateAdminUI();
+        renderNotices();
+        renderTodaySummary();
+        renderFilterControls();
+        renderCalendar();
+        safeCreateIcons();
+      } catch (err) {
+        console.error('화면 갱신 중 오류:', err);
+      }
     }
 
     function initEventListeners() {
@@ -1292,7 +1240,7 @@
             return;
           }
           state.adminPassword = pw;
-          localStorage.setItem(STORAGE_KEYS.ADMIN_PW, pw);
+          try { localStorage.setItem(STORAGE_KEYS.ADMIN_PW, pw); } catch (err) {}
           closeAdminAuthModal();
           showToast('관리자 비밀번호가 변경되었습니다.');
         } else {
@@ -1646,8 +1594,9 @@
     }
 
     window.addEventListener('DOMContentLoaded', async () => {
-      await loadInitialData();
       initEventListeners();
+      refreshAll();
+      await loadInitialData();
       refreshAll();
     });
   </script>
